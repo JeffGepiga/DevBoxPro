@@ -207,6 +207,9 @@ class SslManager {
     const certPem = forge.pki.certificateToPem(cert);
 
     await fs.writeFile(keyPath, keyPem);
+    if (process.platform !== 'win32') {
+      await fs.chmod(keyPath, 0o600).catch(() => {});
+    }
     await fs.writeFile(certPath, certPem);
 
     return { keyPath, certPath };
@@ -240,12 +243,29 @@ class SslManager {
     this.certificateAuthorityMatchCache.clear();
   }
 
+  getDomainCertDir(domain) {
+    if (typeof domain !== 'string' || !domain.trim() || domain.includes('..') || /[/\\\0]/.test(domain)) {
+      throw new Error(`Invalid domain for SSL certificate path: ${domain}`);
+    }
+    const baseDir = path.resolve(this.certsPath, '..');
+    const resolvedDir = path.resolve(baseDir, domain);
+    if (!resolvedDir.startsWith(`${baseDir}${path.sep}`)) {
+      throw new Error(`Invalid domain for SSL certificate path: ${domain}`);
+    }
+    return resolvedDir;
+  }
+
   async certificateMatchesCurrentCA(domain) {
     if (!domain || !this.caCert) {
       return false;
     }
 
-    const certPath = path.join(this.certsPath, '..', domain, 'cert.pem');
+    let certPath;
+    try {
+      certPath = path.join(this.getDomainCertDir(domain), 'cert.pem');
+    } catch {
+      return false;
+    }
     if (!await fs.pathExists(certPath)) {
       this.invalidateCertificateAuthorityMatch(domain);
       return false;
@@ -311,7 +331,7 @@ class SslManager {
     const primaryDomain = domains[0];
 
     // Create per-domain directory for certificates
-    const domainCertDir = path.join(this.certsPath, '..', primaryDomain);
+    const domainCertDir = this.getDomainCertDir(primaryDomain);
     await fs.ensureDir(domainCertDir);
 
     const keyPath = path.join(domainCertDir, 'key.pem');
@@ -392,6 +412,9 @@ class SslManager {
     const certPem = forge.pki.certificateToPem(cert);
 
     await fs.writeFile(keyPath, keyPem);
+    if (process.platform !== 'win32') {
+      await fs.chmod(keyPath, 0o600).catch(() => {});
+    }
     await fs.writeFile(certPath, certPem);
     this.invalidateCertificateAuthorityMatch(primaryDomain);
 
@@ -423,7 +446,7 @@ class SslManager {
     }
 
     // Delete per-domain certificate directory
-    const domainCertDir = path.join(this.certsPath, '..', domain);
+    const domainCertDir = this.getDomainCertDir(domain);
     if (await fs.pathExists(domainCertDir)) {
       await fs.remove(domainCertDir);
     }

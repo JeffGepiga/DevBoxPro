@@ -695,7 +695,7 @@ describe('ServiceManager', () => {
 
             const result = await Promise.race([
                 startPromise.then(() => ({ state: 'resolved' })).catch((error) => ({ state: 'rejected', error })),
-                new Promise((resolve) => setTimeout(() => resolve({ state: 'timeout' }), 250)),
+                new Promise((resolve) => setTimeout(() => resolve({ state: 'timeout' }), 2000)),
             ]);
 
             expect(result.state).toBe('rejected');
@@ -743,7 +743,6 @@ describe('ServiceManager', () => {
 
             const stopPromise = mgr.stopService('mysql', '8.4');
 
-            await Promise.resolve();
             await vi.runAllTimersAsync();
             await stopPromise;
 

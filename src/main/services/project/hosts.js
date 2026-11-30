@@ -147,10 +147,14 @@ module.exports = {
 
       const { app } = require('electron');
       const tempDir = app.getPath('temp');
+      const workDir = await fs.mkdtemp(path.join(tempDir, 'devbox-hosts-'));
+      if (process.platform !== 'win32') {
+        await fs.chmod(workDir, 0o700).catch(() => {});
+      }
 
       if (process.platform === 'win32') {
-        const tempEntriesPath = path.join(tempDir, 'devbox-hosts-entries.txt');
-        const scriptPath = path.join(tempDir, 'devbox-hosts-update.bat');
+        const tempEntriesPath = path.join(workDir, 'devbox-hosts-entries.txt');
+        const scriptPath = path.join(workDir, 'devbox-hosts-update.bat');
 
         await fs.writeFile(tempEntriesPath, '\r\n' + entries.join('\r\n') + '\r\n', 'utf8');
 
@@ -159,8 +163,7 @@ module.exports = {
 
         return new Promise((resolve) => {
           sudo.exec(`cmd /c "${scriptPath}"`, options, async (error) => {
-            try { await fs.remove(scriptPath); } catch (cleanupError) { }
-            try { await fs.remove(tempEntriesPath); } catch (cleanupError) { }
+            try { await fs.remove(workDir); } catch (cleanupError) { }
 
             if (error) {
               this.managers.log?.systemWarn('Could not update hosts file automatically', { error: error.message });
@@ -172,13 +175,13 @@ module.exports = {
         });
       }
 
-      const tempEntriesPath = path.join(tempDir, 'devbox-hosts-entries.txt');
+      const tempEntriesPath = path.join(workDir, 'devbox-hosts-entries.txt');
       await fs.writeFile(tempEntriesPath, '\n' + entries.join('\n') + '\n', 'utf8');
       const command = `cat "${tempEntriesPath}" >> "${hostsPath}"`;
 
       return new Promise((resolve) => {
         sudo.exec(command, options, async (error) => {
-          try { await fs.remove(tempEntriesPath); } catch (cleanupError) { }
+          try { await fs.remove(workDir); } catch (cleanupError) { }
 
           if (error) {
             this.managers.log?.systemWarn('Could not update hosts file automatically', { error: error.message });
@@ -204,9 +207,14 @@ module.exports = {
 
     try {
       const hostsContent = await fs.readFile(hostsPath, 'utf-8');
+      const targetDomains = new Set([domain.toLowerCase(), `www.${domain.toLowerCase()}`]);
       const lines = hostsContent.split('\n').filter((line) => {
-        const trimmed = line.trim();
-        return !trimmed.includes(domain) || !trimmed.startsWith('127.0.0.1');
+        const withoutComment = line.split('#')[0].trim();
+        if (!withoutComment) return true;
+        const parts = withoutComment.split(/\s+/);
+        if (parts.length < 2 || !isLoopbackAddress(parts[0])) return true;
+        const lineDomains = parts.slice(1).map((entry) => entry.toLowerCase());
+        return !lineDomains.some((entry) => targetDomains.has(entry));
       });
 
       const newContent = lines.join('\n');
@@ -218,17 +226,22 @@ module.exports = {
           icns: undefined,
         };
 
+        const { app } = require('electron');
+        const tempDir = app.getPath('temp');
+        const workDir = await fs.mkdtemp(path.join(tempDir, 'devbox-hosts-'));
+        if (process.platform !== 'win32') {
+          await fs.chmod(workDir, 0o700).catch(() => {});
+        }
+
         if (process.platform === 'win32') {
-          const { app } = require('electron');
-          const tempDir = app.getPath('temp');
-          const tempHostsPath = path.join(tempDir, 'hosts-new');
+          const tempHostsPath = path.join(workDir, 'hosts-new');
 
           await fs.writeFile(tempHostsPath, newContent);
           const command = `copy /Y "${tempHostsPath}" "${hostsPath}"`;
 
           return new Promise((resolve) => {
             sudo.exec(`cmd /c ${command}`, options, async (error) => {
-              try { await fs.remove(tempHostsPath); } catch (cleanupError) { }
+              try { await fs.remove(workDir); } catch (cleanupError) { }
 
               if (error) {
                 this.managers.log?.systemWarn(`Could not remove ${domain} from hosts file`, { error: error.message });
@@ -240,15 +253,13 @@ module.exports = {
           });
         }
 
-        const { app } = require('electron');
-        const tempDir = app.getPath('temp');
-        const tempHostsPath = path.join(tempDir, 'hosts-new');
+        const tempHostsPath = path.join(workDir, 'hosts-new');
 
         await fs.writeFile(tempHostsPath, newContent);
 
         return new Promise((resolve) => {
           sudo.exec(`cp "${tempHostsPath}" "${hostsPath}"`, options, async (error) => {
-            try { await fs.remove(tempHostsPath); } catch (cleanupError) { }
+            try { await fs.remove(workDir); } catch (cleanupError) { }
 
             if (error) {
               this.managers.log?.systemWarn(`Could not remove ${domain} from hosts file`, { error: error.message });

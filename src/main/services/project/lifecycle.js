@@ -675,18 +675,24 @@ module.exports = {
   },
 
   async forceKillOrphanPhpProcesses() {
-    const { execSync } = require('child_process');
-    const processes = ['php-cgi.exe', 'php.exe'];
-    for (const processName of processes) {
-      try {
-        execSync(`taskkill /F /IM ${processName} 2>nul`, {
-          windowsHide: true,
-          timeout: 5000,
-          stdio: 'ignore',
-        });
-      } catch {
-        // Ignore when the process is not running.
-      }
+    const { spawnSync } = require('child_process');
+    const resourcesPath = path.resolve(this.getResourcesPath()).toLowerCase();
+    const psScript = [
+      `$res = '${resourcesPath.replace(/'/g, "''")}';`,
+      `Get-CimInstance Win32_Process -Filter "Name = 'php-cgi.exe'" | Where-Object {`,
+      `  $_.ExecutablePath -and $_.ExecutablePath.ToLower().StartsWith($res)`,
+      `} | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`,
+    ].join(' ');
+
+    try {
+      spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', psScript], {
+        windowsHide: true,
+        timeout: 5000,
+        stdio: 'ignore',
+        shell: false,
+      });
+    } catch {
+      // Ignore when no matching process is running.
     }
   },
 

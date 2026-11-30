@@ -194,21 +194,24 @@ module.exports = {
         `-h${this.dbConfig.host}`,
         `-P${port}`,
         `-u${user}`,
+        '-N', '-B', '-e', query,
       ];
-
-      if (password) {
-        args.push(`-p${password}`);
-      }
-
-      args.push('-N', '-B', '-e', query);
 
       if (database) {
         args.push(database);
       }
 
-      const proc = spawn(clientPath, args, this.buildBinarySpawnOptions(clientPath, {
+      const spawnOptions = this.buildBinarySpawnOptions(clientPath, {
         stdio: ['pipe', 'pipe', 'pipe'],
-      }));
+      });
+      if (password) {
+        spawnOptions.env = {
+          ...(spawnOptions.env || process.env),
+          MYSQL_PWD: password,
+        };
+      }
+
+      const proc = spawn(clientPath, args, spawnOptions);
 
       let stdout = '';
       let stderr = '';
@@ -242,13 +245,16 @@ module.exports = {
         }
 
         const details = stderr.trim() || stdout.trim() || `exit code ${code}`;
+        const redactedQuery = typeof query === 'string'
+          ? query.replace(/(IDENTIFIED\s+BY\s+)(['"]).*?\2/gi, '$1[REDACTED]')
+          : undefined;
         this.managers.log?.systemError('Database query failed', {
           dbType,
           user,
           port,
           clientPath,
           database,
-          query,
+          query: redactedQuery,
           details,
         });
         if (stderr.includes('Access denied') || stderr.includes('1045')) {

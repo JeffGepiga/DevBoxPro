@@ -562,7 +562,7 @@ module.exports = {
     basedir=${this.quoteConfigPath(mysqlPath)}
     datadir=${this.quoteConfigPath(dataDir)}
 port=${port}
-bind-address=${isProd ? '127.0.0.1' : '0.0.0.0'}
+bind-address=127.0.0.1
 enable-named-pipe=ON
 socket=MYSQL_${version.replace(/\./g, '')}
     pid-file=${this.quoteConfigPath(path.join(dataDir, 'mysql.pid'))}
@@ -605,13 +605,12 @@ port=${port}
     basedir=${this.quoteConfigPath(mysqlPath)}
     datadir=${this.quoteConfigPath(dataDir)}
 port=${port}
-bind-address=0.0.0.0
+bind-address=127.0.0.1
 enable-named-pipe=ON
 socket=MYSQL_${version.replace(/\./g, '')}_SKIP
     pid-file=${this.quoteConfigPath(path.join(dataDir, 'mysql_skip.pid'))}
     log-error=${this.quoteConfigPath(path.join(dataDir, 'error_skip.log'))}
 skip-grant-tables
-skip-networking=0
 ${initFileLine}${tuningConfig}
 
 [client]

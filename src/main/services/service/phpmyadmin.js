@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs-extra');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { SERVICE_VERSIONS } = require('../../../shared/serviceConfig');
 const { isPortAvailable, findAvailablePort } = require('../../utils/PortUtils');
@@ -180,9 +181,10 @@ $cfg['Servers'][${serverIndex}]['AllowNoPassword'] = true;
 
     const generateSecret = (length) => {
       const chars = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!@#$%^&*()_+-=';
+      const bytes = crypto.randomBytes(length);
       let result = '';
       for (let i = 0; i < length; i++) {
-        result += chars.charAt(Math.floor(Math.random() * chars.length));
+        result += chars.charAt(bytes[i] % chars.length);
       }
       return result;
     };

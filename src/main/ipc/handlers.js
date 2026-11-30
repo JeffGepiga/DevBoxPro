@@ -180,6 +180,10 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
     const { commandExists } = require('../utils/SpawnUtils');
 
     // Check if the editor command is available (uses spawn, no CMD window)
+    if (/[;&|`$<>^\r\n]/.test(editorConfig.command) || /[;&|`$<>^\r\n]/.test(projectData.path)) {
+      throw new Error('Invalid characters in editor command or project path');
+    }
+
     if (!commandExists(editorConfig.command)) {
       throw new Error(`${editorConfig.name} is not installed or not in your system PATH. Please install ${editorConfig.name} or choose a different editor in Settings.`);
     }
@@ -1369,12 +1373,23 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
     return managers.binaryDownload.scanCustomVersions();
   });
 
+  const resolvePhpIniPath = (version) => {
+    if (typeof version !== 'string' || !/^[a-zA-Z0-9._-]+$/.test(version) || version.includes('..')) {
+      throw new Error('Invalid PHP version');
+    }
+    const platform = process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
+    const phpBase = path.resolve(managers.binaryDownload.resourcesPath, 'php');
+    const phpPath = path.resolve(phpBase, version, platform);
+    if (!phpPath.startsWith(`${phpBase}${path.sep}`)) {
+      throw new Error('Invalid PHP version path');
+    }
+    return { phpPath, iniPath: path.join(phpPath, 'php.ini') };
+  };
+
   // PHP.ini handlers
   ipcMain.handle('binaries:getPhpIni', async (event, version) => {
     if (!managers.binaryDownload) return null;
-    const platform = process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
-    const phpPath = path.join(managers.binaryDownload.resourcesPath, 'php', version, platform);
-    const iniPath = path.join(phpPath, 'php.ini');
+    const { iniPath } = resolvePhpIniPath(version);
 
     if (await fs.pathExists(iniPath)) {
       return await fs.readFile(iniPath, 'utf8');
@@ -1384,9 +1399,7 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
 
   ipcMain.handle('binaries:savePhpIni', async (event, version, content) => {
     if (!managers.binaryDownload) throw new Error('Binary manager not initialized');
-    const platform = process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
-    const phpPath = path.join(managers.binaryDownload.resourcesPath, 'php', version, platform);
-    const iniPath = path.join(phpPath, 'php.ini');
+    const { iniPath } = resolvePhpIniPath(version);
 
     await fs.writeFile(iniPath, content, 'utf8');
     return { success: true };
@@ -1394,8 +1407,7 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
 
   ipcMain.handle('binaries:resetPhpIni', async (event, version) => {
     if (!managers.binaryDownload) throw new Error('Binary manager not initialized');
-    const platform = process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
-    const phpPath = path.join(managers.binaryDownload.resourcesPath, 'php', version, platform);
+    const { phpPath } = resolvePhpIniPath(version);
 
     await managers.binaryDownload.createPhpIni(phpPath, version);
     return { success: true };
@@ -1557,21 +1569,30 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
       const resourcePath = config.getResourcesPath();
       const phpExe = platform === 'win' ? 'php.exe' : 'php';
       const phpBinary = path.join(resourcePath, 'php', phpVersion, platform, phpExe);
-      const usesShellOperators = /&&|\|\||[|<>]/.test(command);
+      const usesShellOperators = /&&|\|\||[|<>;&`\r\n]|\$\(/.test(command);
+      const splitCommandArgs = (input) => {
+        const tokens = [];
+        const regex = /"([^"]*)"|'([^']*)'|(\S+)/g;
+        let match;
+        while ((match = regex.exec(input)) !== null) {
+          tokens.push(match[1] ?? match[2] ?? match[3]);
+        }
+        return tokens;
+      };
 
       if ((command.startsWith('php ') || command === 'php') && !usesShellOperators) {
         // Use project's PHP version
         cmd = phpBinary;
-        args = command === 'php' ? [] : command.substring(4).split(' ').filter(Boolean);
+        args = command === 'php' ? [] : splitCommandArgs(command.substring(4));
       } else if (command.startsWith('artisan ') || command === 'artisan') {
         // Shortcut for php artisan - use project's PHP version
         cmd = phpBinary;
-        args = command === 'artisan' ? ['artisan'] : ['artisan', ...command.substring(8).split(' ').filter(Boolean)];
+        args = command === 'artisan' ? ['artisan'] : ['artisan', ...splitCommandArgs(command.substring(8))];
       } else if ((command.startsWith('composer ') || command === 'composer') && !usesShellOperators) {
         // Use Composer with project's PHP version
         cmd = phpBinary;
         const composerPhar = path.join(resourcePath, 'composer', 'composer.phar');
-        args = [composerPhar, ...command.substring(9).split(' ').filter(Boolean)];
+        args = [composerPhar, ...splitCommandArgs(command.substring(9))];
       } else if (usesShellOperators && (command.startsWith('php ') || command === 'php')) {
         // Compound shell commands like `php artisan a && php artisan b` must be
         // executed through the shell so operators are interpreted correctly.
@@ -1638,7 +1659,13 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
         stdio: ['pipe', 'pipe', 'pipe'], // Enable stdin pipe for interactive commands
       });
 
-      // Store process reference for potential cancellation
+      // Store process reference for potential cancellation (clean up any prior active process for this project)
+      const previousProc = runningProcesses.get(projectId);
+      if (previousProc && !previousProc.killed) {
+        try {
+          previousProc.kill();
+        } catch {}
+      }
       runningProcesses.set(projectId, proc);
 
       // Strip cursor-column positioning codes (\x1b[NG) that appear when a

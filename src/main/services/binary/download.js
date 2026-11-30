@@ -144,7 +144,7 @@ module.exports = {
 
       if (url.startsWith('https')) {
         requestOptions.agent = new https.Agent({
-          rejectUnauthorized: !options.retryWithoutVerify,
+          rejectUnauthorized: true,
         });
       }
 
@@ -153,14 +153,27 @@ module.exports = {
       }
 
       const request = protocol.get(url, requestOptions, (response) => {
-        if (response.statusCode === 301 || response.statusCode === 302 || response.statusCode === 303 || response.statusCode === 307) {
+        if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
           file.close();
           try { fs.unlinkSync(destPath); } catch (error) { }
           settled = true;
-          const redirectUrl = response.headers.location.startsWith('http')
-            ? response.headers.location
-            : new URL(response.headers.location, url).toString();
-          return this.downloadFile(redirectUrl, destPath, id, options)
+
+          const location = response.headers.location;
+          if (!location) {
+            reject(new Error(`Download redirect (${response.statusCode}) missing Location header`));
+            return;
+          }
+
+          const redirectCount = (options.redirectCount || 0) + 1;
+          if (redirectCount > 10) {
+            reject(new Error('Too many redirects while downloading file'));
+            return;
+          }
+
+          const redirectUrl = location.startsWith('http')
+            ? location
+            : new URL(location, url).toString();
+          return this.downloadFile(redirectUrl, destPath, id, { ...options, redirectCount })
             .then(resolve)
             .catch(reject);
         }
@@ -221,21 +234,6 @@ module.exports = {
           const cancelError = new Error('Download cancelled');
           cancelError.cancelled = true;
           reject(cancelError);
-          return;
-        }
-
-        const isSSLError = err.code === 'UNABLE_TO_VERIFY_LEAF_SIGNATURE'
-          || err.code === 'UNABLE_TO_GET_ISSUER_CERT_LOCALLY'
-          || err.code === 'CERT_HAS_EXPIRED'
-          || err.message.includes('certificate')
-          || err.message.includes('SSL');
-
-        if (!options.retryWithoutVerify && isSSLError) {
-          settled = false; // Allow retry to settle
-          this.managers?.log?.systemWarn(`SSL certificate error for ${id}, retrying without verification`, { error: err.message });
-          this.downloadFile(url, destPath, id, { ...options, retryWithoutVerify: true })
-            .then(resolve)
-            .catch(reject);
           return;
         }
 

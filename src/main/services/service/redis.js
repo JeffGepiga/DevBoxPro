@@ -1,5 +1,6 @@
 const path = require('path');
 const fs = require('fs-extra');
+const crypto = require('crypto');
 const { spawn } = require('child_process');
 const { isPortAvailable, findAvailablePort } = require('../../utils/PortUtils');
 const { PRODUCTION_REDIS } = require('../../../shared/deploymentMode');
@@ -156,9 +157,17 @@ module.exports = {
         .map(([cmd, alias]) => `rename-command ${cmd} ${alias}`)
         .join('\n');
 
+      let redisPassword = settings.redisPassword;
+      if (!redisPassword || typeof redisPassword !== 'string') {
+        redisPassword = crypto.randomBytes(24).toString('hex');
+        if (typeof this.configStore?.setSetting === 'function') {
+          this.configStore.setSetting('redisPassword', redisPassword);
+        }
+      }
+
       productionBlock = `
 # Production mode hardening
-requirepass ${PRODUCTION_REDIS.requirepass}
+requirepass ${redisPassword}
 maxmemory ${PRODUCTION_REDIS.maxmemory}
 maxmemory-policy ${PRODUCTION_REDIS['maxmemory-policy']}
 ${renameLines}

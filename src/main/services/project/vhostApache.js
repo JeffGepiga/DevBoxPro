@@ -132,6 +132,9 @@ ${productionHeaderBlock}
         AllowOverride None
         Options None
         Require all granted
+        <FilesMatch "^(?!php-cgi\\.exe$)">
+            Require all denied
+        </FilesMatch>
     </Directory>
     
     Action application/x-httpd-php "/php-cgi/php-cgi.exe"
@@ -198,6 +201,9 @@ ${productionHeaderBlock}
         AllowOverride None
         Options None
         Require all granted
+        <FilesMatch "^(?!php-cgi\\.exe$)">
+            Require all denied
+        </FilesMatch>
     </Directory>
     
     Action application/x-httpd-php "/php-cgi/php-cgi.exe"
