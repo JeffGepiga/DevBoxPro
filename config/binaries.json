@@ -1,6 +1,6 @@
 {
-  "version": "1.1.8",
-  "lastUpdated": "2026-12-14",
+  "version": "1.1.9",
+  "lastUpdated": "2026-12-21",
   "php": {
     "versions": [
       "8.5",
@@ -14,8 +14,8 @@
     "downloads": {
       "8.5": {
         "win": {
-          "url": "https://windows.php.net/downloads/releases/php-8.5.13-nts-Win32-vs17-x64.zip",
-          "filename": "php-8.5.13-nts-Win32-vs17-x64.zip"
+          "url": "https://windows.php.net/downloads/releases/php-8.5.14-nts-Win32-vs17-x64.zip",
+          "filename": "php-8.5.14-nts-Win32-vs17-x64.zip"
         },
         "mac": {
           "url": "builtin",
@@ -29,8 +29,8 @@
       },
       "8.4": {
         "win": {
-          "url": "https://windows.php.net/downloads/releases/php-8.4.28-nts-Win32-vs17-x64.zip",
-          "filename": "php-8.4.28-nts-Win32-vs17-x64.zip"
+          "url": "https://windows.php.net/downloads/releases/php-8.4.29-nts-Win32-vs17-x64.zip",
+          "filename": "php-8.4.29-nts-Win32-vs17-x64.zip"
         },
         "mac": {
           "url": "builtin",
@@ -44,8 +44,8 @@
       },
       "8.3": {
         "win": {
-          "url": "https://windows.php.net/downloads/releases/php-8.3.37-nts-Win32-vs16-x64.zip",
-          "filename": "php-8.3.37-nts-Win32-vs16-x64.zip"
+          "url": "https://windows.php.net/downloads/releases/php-8.3.38-nts-Win32-vs16-x64.zip",
+          "filename": "php-8.3.38-nts-Win32-vs16-x64.zip"
         },
         "mac": {
           "url": "builtin",
@@ -59,8 +59,8 @@
       },
       "8.2": {
         "win": {
-          "url": "https://windows.php.net/downloads/releases/php-8.2.36-nts-Win32-vs16-x64.zip",
-          "filename": "php-8.2.36-nts-Win32-vs16-x64.zip"
+          "url": "https://windows.php.net/downloads/releases/php-8.2.37-nts-Win32-vs16-x64.zip",
+          "filename": "php-8.2.37-nts-Win32-vs16-x64.zip"
         },
         "mac": {
           "url": "builtin",
@@ -482,15 +482,15 @@
     "downloads": {
       "latest": {
         "win": {
-          "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-windows-amd64.exe",
+          "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-windows-amd64.exe",
           "filename": "cloudflared-windows-amd64.exe"
         },
         "mac": {
-          "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-darwin-arm64.tgz",
+          "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-darwin-arm64.tgz",
           "filename": "cloudflared-darwin-arm64.tgz"
         },
         "linux": {
-          "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64",
+          "url": "https://github.com/cloudflare/cloudflared/releases/download/2026.12.2/cloudflared-linux-amd64",
           "filename": "cloudflared-linux-amd64"
         }
       }
