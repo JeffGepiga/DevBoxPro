@@ -27,6 +27,12 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import PhpIniEditor from '../components/PhpIniEditor';
+import BinaryDownloadProgress, {
+  formatBytes,
+  formatSpeed,
+  formatEta,
+  isDownloadActive,
+} from '../components/BinaryDownloadProgress';
 import { formatPhpRuntimeLabel, formatPhpRuntimeVersion, parsePhpRuntimeVersion } from '../utils/phpRuntime';
 import { useApp } from '../context/AppContext';
 import { useModal } from '../context/ModalContext';
@@ -94,6 +100,7 @@ const VersionRow = ({
   version,
   isInstalled,
   isDownloading,
+  progressEntry,
   size,
   isLatest,
   isCustom,
@@ -113,6 +120,7 @@ const VersionRow = ({
   const detail = versionDetail || phpDetail;
   const hasUpdate = Boolean(detail?.hasUpdate);
   const targetVersion = detail?.configuredVersion;
+  const isActivelyDownloading = isDownloading && isDownloadActive(progressEntry);
   const handleUpdateClick = () => {
     if (onUpdatePackage) {
       onUpdatePackage();
@@ -122,13 +130,20 @@ const VersionRow = ({
   };
 
   return (
-    <div className="flex items-center justify-between px-4 py-2.5 hover:bg-gray-50 dark:hover:bg-gray-800/40 border-b last:border-b-0 border-gray-100 dark:border-gray-700/50">
+    <div className={clsx(
+      'flex items-center justify-between px-4 py-2.5 border-b last:border-b-0 border-gray-100 dark:border-gray-700/50 transition-colors',
+      isActivelyDownloading
+        ? 'bg-primary-50/40 dark:bg-primary-950/20'
+        : 'hover:bg-gray-50 dark:hover:bg-gray-800/40'
+    )}>
       <div className="flex items-center gap-2.5 min-w-0">
         <span className={clsx(
           'shrink-0 px-2 py-0.5 rounded font-mono text-xs font-semibold',
           isInstalled
             ? 'bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400'
-            : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400'
+            : isActivelyDownloading
+              ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300'
+              : 'bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-400'
         )}>
           {isPhp ? formatPhpRuntimeVersion(version) : version}
         </span>
@@ -141,11 +156,11 @@ const VersionRow = ({
             Update available ({targetVersion})
           </span>
         )}
-        {size && <span className="shrink-0 text-xs text-gray-400">{size}</span>}
+        {size && !isActivelyDownloading && <span className="shrink-0 text-xs text-gray-400">{size}</span>}
       </div>
       <div className="flex items-center gap-1.5 ml-3 shrink-0">
         {isDownloading ? (
-          getProgressDisplay(id)
+          getProgressDisplay(id, requiresManual ? null : onDownload)
         ) : isInstalled ? (
           <>
             <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-400 font-medium">
@@ -171,17 +186,17 @@ const VersionRow = ({
           </>
         ) : requiresManual ? (
           <>
-            <button onClick={onManualOpen} className="btn-secondary text-xs px-2 py-1 flex items-center gap-1" title="Open download page">
+            <button onClick={onManualOpen} className="btn-secondary text-xs px-2.5 py-1.5 flex items-center gap-1" title="Open download page">
               <ExternalLink className="w-3 h-3" /> Get
             </button>
-            <button onClick={onImport} className="btn-primary text-xs px-2 py-1 flex items-center gap-1" title="Import ZIP">
+            <button onClick={onImport} className="btn-primary text-xs px-2.5 py-1.5 flex items-center gap-1" title="Import ZIP">
               <Upload className="w-3 h-3" /> Import
             </button>
           </>
         ) : (
           <div className="flex items-center gap-1">
-            <button onClick={onDownload} className="btn-primary text-xs px-2.5 py-1 flex items-center gap-1">
-              <Download className="w-3 h-3" /> Download
+            <button onClick={onDownload} className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5 shadow-2xs">
+              <Download className="w-3.5 h-3.5" /> Download
             </button>
           </div>
         )}
@@ -190,7 +205,7 @@ const VersionRow = ({
   );
 };
 
-const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, isPhp, isNodejs, installed, downloading, progress, expandedSections, toggleSection, downloadSources, resolveDownloadSourceUrl, getProgressDisplay, setPhpIniEditor, handleImportApache, getInstalledVersionsCount, phpDetails, onUpdatePhp, packageVersionDetails, onUpdatePackage }) => {
+const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, isPhp, isNodejs, installed, downloading, progress, modalUpdatingId, expandedSections, toggleSection, downloadSources, resolveDownloadSourceUrl, getProgressDisplay, setPhpIniEditor, handleImportApache, getInstalledVersionsCount, phpDetails, onUpdatePhp, packageVersionDetails, onUpdatePackage }) => {
   const installedCount = getInstalledVersionsCount(service.id);
   const hasInstalled = installedCount > 0;
   const isExpanded = expandedSections[service.id];
@@ -205,6 +220,24 @@ const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, is
   });
   const hasUpdate = updateVersions.length > 0;
 
+  const activeVersionDownloads = (service.versions || [])
+    .map((v) => {
+      const id = `${service.id}-${v}`;
+      if (id === modalUpdatingId) return null;
+      const entry = progress?.[id];
+      if (!downloading[id] && !isDownloadActive(entry)) return null;
+      if (!isDownloadActive(entry)) return null;
+      return { version: v, progress: entry };
+    })
+    .filter(Boolean);
+  const hasActiveDownloads = activeVersionDownloads.length > 0;
+  const averageDownloadPct = hasActiveDownloads
+    ? Math.round(
+      activeVersionDownloads.reduce((sum, item) => sum + (item.progress?.progress || 0), 0)
+        / activeVersionDownloads.length
+    )
+    : 0;
+
   const handleHeaderImport = () => {
     if (service.id === 'apache') {
       handleImportApache?.(service.defaultVersion || service.versions?.[0] || '2.4');
@@ -215,26 +248,33 @@ const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, is
   };
 
   return (
-    <div className="border border-gray-200 dark:border-gray-700 rounded-xl overflow-hidden bg-white dark:bg-gray-800/50">
+    <div className={clsx(
+      'border rounded-xl overflow-hidden bg-white dark:bg-gray-800/50 transition-colors',
+      hasActiveDownloads
+        ? 'border-primary-300/80 dark:border-primary-700/70'
+        : 'border-gray-200 dark:border-gray-700'
+    )}>
       {/* Card header — click to expand */}
       <div
-        className="flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/60 select-none"
+        className="relative flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-800/60 select-none"
         onClick={() => toggleSection(service.id)}
       >
         <div className="flex items-center gap-3 min-w-0">
           <div className={clsx(
             'w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-sm font-bold relative',
-            hasUpdate
-              ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 ring-2 ring-amber-400/50'
-              : hasInstalled
-                ? 'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400'
-                : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
+            hasActiveDownloads
+              ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-600 dark:text-primary-400 ring-2 ring-primary-400/40'
+              : hasUpdate
+                ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 ring-2 ring-amber-400/50'
+                : hasInstalled
+                  ? 'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400'
+                  : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
           )}>
             {service.emoji ? service.emoji : <service.icon className="w-4 h-4" />}
-            {hasUpdate && (
+            {hasUpdate && !hasActiveDownloads && (
               <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-500 rounded-full border-2 border-white dark:border-gray-800 animate-ping" />
             )}
-            {hasUpdate && (
+            {hasUpdate && !hasActiveDownloads && (
               <span className="absolute -top-1 -right-1 w-2.5 h-2.5 bg-amber-500 rounded-full border-2 border-white dark:border-gray-800" />
             )}
           </div>
@@ -244,6 +284,14 @@ const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, is
               {hasInstalled && (
                 <span className="text-xs bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-400 px-1.5 py-0.5 rounded-full font-medium">
                   {installedCount} installed
+                </span>
+              )}
+              {hasActiveDownloads && (
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium bg-primary-50 dark:bg-primary-900/40 text-primary-700 dark:text-primary-300 px-2 py-0.5 rounded-full border border-primary-200/80 dark:border-primary-800/60 font-mono tabular-nums">
+                  <Loader2 className="w-3 h-3 animate-spin shrink-0" />
+                  {activeVersionDownloads.length === 1
+                    ? `${formatServiceVersionLabel(service.id, activeVersionDownloads[0].version)} · ${Math.round(activeVersionDownloads[0].progress?.progress || 0)}%`
+                    : `${activeVersionDownloads.length} downloading · ${averageDownloadPct}%`}
                 </span>
               )}
               {hasUpdate && (
@@ -306,6 +354,14 @@ const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, is
           )}
           {isExpanded ? <ChevronUp className="w-4 h-4 text-gray-400 ml-1" /> : <ChevronDown className="w-4 h-4 text-gray-400 ml-1" />}
         </div>
+        {!isExpanded && hasActiveDownloads && (
+          <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-gray-100 dark:bg-gray-700/80 overflow-hidden">
+            <div
+              className="h-full bg-gradient-to-r from-primary-500 to-primary-600 transition-all duration-300"
+              style={{ width: `${Math.max(4, averageDownloadPct)}%` }}
+            />
+          </div>
+        )}
       </div>
 
       {/* Version rows */}
@@ -314,7 +370,8 @@ const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, is
           {(service.versions || []).map((version) => {
             const id = `${service.id}-${version}`;
             const isInstalled = installed[service.id]?.[version];
-            const isDownloading = downloading[id] || ['completed', 'error'].includes(progress?.[id]?.status);
+            const progressEntry = id === modalUpdatingId ? null : progress?.[id];
+            const isDownloading = id !== modalUpdatingId && (downloading[id] || ['completed', 'error'].includes(progressEntry?.status));
             const isCustom = service.predefinedVersions && !service.predefinedVersions.includes(version);
             const versionDetail = packageVersionDetails?.[service.id]?.[version] || (isPhp && phpDetails ? phpDetails[version] : null);
 
@@ -326,6 +383,7 @@ const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, is
                 version={version}
                 isInstalled={isInstalled}
                 isDownloading={isDownloading}
+                progressEntry={progressEntry}
                 size={service.sizes?.[version]}
                 isLatest={!isCustom && version === service.defaultVersion}
                 isCustom={isCustom}
@@ -351,19 +409,28 @@ const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, is
 };
 
 const SimpleRow = ({ id, name, description, icon: Icon, emoji, isInstalled: inst, installedLabel = 'Installed', canRemove = true, size, onDownload, onRemove, onImport, sourceKey, importLabel, downloading, progress, downloadSources, getProgressDisplay, hasUpdate, onCheckUpdate, checkingUpdate, extraActions = null }) => {
-  const isDownloading = downloading[id] || ['completed', 'error'].includes(progress?.[id]?.status);
+  const progressEntry = progress?.[id];
+  const isDownloading = downloading[id] || ['completed', 'error'].includes(progressEntry?.status);
+  const isActivelyDownloading = isDownloading && isDownloadActive(progressEntry);
   const hasSource = !!downloadSources[sourceKey]?.url;
 
   return (
-    <div className="flex items-center justify-between px-4 py-3 border border-gray-200 dark:border-gray-700 rounded-xl bg-white dark:bg-gray-800/50">
+    <div className={clsx(
+      'flex items-center justify-between px-4 py-3 border rounded-xl transition-colors',
+      isActivelyDownloading
+        ? 'border-primary-300/80 dark:border-primary-700/70 bg-primary-50/30 dark:bg-primary-950/15'
+        : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800/50'
+    )}>
       <div className="flex items-center gap-3 min-w-0">
         <div className={clsx(
           'w-9 h-9 rounded-lg flex items-center justify-center shrink-0 text-sm font-bold relative',
-          inst && hasUpdate
-            ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 ring-2 ring-amber-400/50'
-            : inst
-              ? 'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400'
-              : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
+          isActivelyDownloading
+            ? 'bg-primary-100 dark:bg-primary-900/40 text-primary-600 dark:text-primary-400 ring-2 ring-primary-400/40'
+            : inst && hasUpdate
+              ? 'bg-amber-100 dark:bg-amber-900/30 text-amber-600 dark:text-amber-400 ring-2 ring-amber-400/50'
+              : inst
+                ? 'bg-green-100 dark:bg-green-900/30 text-green-600 dark:text-green-400'
+                : 'bg-gray-100 dark:bg-gray-700 text-gray-500 dark:text-gray-400'
         )}>
           {emoji ? emoji : <Icon className="w-4 h-4" />}
           {inst && hasUpdate && (
@@ -386,7 +453,7 @@ const SimpleRow = ({ id, name, description, icon: Icon, emoji, isInstalled: inst
         </div>
       </div>
       <div className="flex items-center gap-1.5 ml-3 shrink-0">
-        {isDownloading ? getProgressDisplay(id) : inst ? (
+        {isDownloading ? getProgressDisplay(id, onDownload) : inst ? (
           <>
             <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-400 font-medium"><Check className="w-3 h-3" /> {installedLabel}</span>
 
@@ -415,8 +482,8 @@ const SimpleRow = ({ id, name, description, icon: Icon, emoji, isInstalled: inst
         ) : (
           <>
             {hasSource && <button onClick={() => window.devbox?.system.openExternal(downloadSources[sourceKey]?.url)} className="btn-icon text-gray-400 hover:text-gray-600" title={downloadSources[sourceKey]?.note}><ExternalLink className="w-3.5 h-3.5" /></button>}
-            {onImport && <button onClick={onImport} className="btn-secondary text-xs px-2 py-1 flex items-center gap-1" title={`Import ${name}`}><Upload className="w-3 h-3" />{importLabel || 'Import'}</button>}
-            {onDownload && <button onClick={onDownload} className="btn-primary text-xs px-2.5 py-1 flex items-center gap-1"><Download className="w-3 h-3" /> Download</button>}
+            {onImport && <button onClick={onImport} className="btn-secondary text-xs px-2.5 py-1.5 flex items-center gap-1" title={`Import ${name}`}><Upload className="w-3 h-3" />{importLabel || 'Import'}</button>}
+            {onDownload && <button onClick={onDownload} className="btn-primary text-xs px-3 py-1.5 flex items-center gap-1.5 shadow-2xs"><Download className="w-3.5 h-3.5" /> Download</button>}
           </>
         )}
       </div>
@@ -886,6 +953,7 @@ function BinaryManager() {
       });
 
       setUpdatePackageModal(prev => ({ ...prev, open: false, updating: false }));
+      clearDownload(id);
       await forceRefreshInstalled();
       await loadVersionDetails();
     } catch (err) {
@@ -1442,123 +1510,26 @@ function BinaryManager() {
     }
   };
 
-  const formatBytes = (bytes) => {
-    if (!bytes) return '0 B';
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
-  };
-
-  const getProgressDisplay = (id) => {
+  const getProgressDisplay = (id, onRetry = null) => {
     const p = progress[id];
     if (!p) return null;
 
-    const cancelButton = (
-      <button
-        onClick={() => handleCancelDownload(id)}
-        className="ml-2 p-1 text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 rounded transition-colors"
-        title="Cancel download"
-      >
-        <X className="w-4 h-4" />
-      </button>
-    );
-
-    switch (p.status) {
-      case 'starting':
-        return (
-          <span className="text-blue-600 dark:text-blue-400 flex items-center gap-1">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            Starting...
-            {cancelButton}
-          </span>
-        );
-      case 'downloading':
-        return (
-          <div className="flex items-center gap-2">
-            <div className="w-32 h-2 bg-gray-200 dark:bg-gray-700 rounded-full overflow-hidden">
-              <div
-                className="h-full bg-blue-500 transition-all duration-300"
-                style={{ width: `${p.progress}%` }}
-              />
-            </div>
-            <span className="text-sm text-gray-500">
-              {p.progress}% {p.total > 0 && `(${formatBytes(p.downloaded)}/${formatBytes(p.total)})`}
-            </span>
-            {cancelButton}
-          </div>
-        );
-      case 'extracting':
-        return (
-          <span className="text-yellow-600 dark:text-yellow-400 flex items-center gap-1">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            Extracting... {p.progress > 0 && `(${p.progress}%)`}
-            {cancelButton}
-          </span>
-        );
-      case 'completed':
-        return (
-          <span className="text-green-600 dark:text-green-400 flex items-center gap-1">
-            <CheckCircle2 className="w-4 h-4" />
-            Installed
-          </span>
-        );
-      case 'error': {
-        // Try to find a manual download URL for this service/version
-        const [svcKey, verKey] = (() => {
-          // id format is "service-version" or just "service" (e.g. "python-3.13", "mailpit")
-          const parts = id.split('-');
-          // Some services have version-like names (mariadb, mysqldump...) — find a known service prefix
-          const knownServices = ['php', 'mysql', 'mariadb', 'redis', 'nginx', 'apache', 'nodejs', 'python', 'postgresql', 'mongodb', 'memcached', 'mailpit', 'phpmyadmin', 'composer', 'cloudflared', 'zrok', 'minio', 'sqlite', 'git'];
-          for (const svc of knownServices) {
-            if (id === svc) return [svc, null];
-            if (id.startsWith(svc + '-')) return [svc, id.slice(svc.length + 1)];
-          }
-          return [parts[0], parts.slice(1).join('-') || null];
-        })();
-        const manualUrl = resolveDownloadSourceUrl(svcKey, verKey);
-        return (
-          <div className="flex items-start gap-1.5">
-            <div className="flex flex-col">
-              <span className="text-red-600 dark:text-red-400 flex items-center gap-1">
-                <AlertCircle className="w-4 h-4" />
-                Download Failed
-              </span>
-              {p.error && (
-                <span className="text-xs text-red-500 dark:text-red-400/80 mt-0.5 max-w-xs">
-                  {p.error}
-                </span>
-              )}
-              {manualUrl && (
-                <button
-                  onClick={() => window.devbox?.system.openExternal(manualUrl)}
-                  className="mt-1 text-xs text-primary-600 dark:text-primary-400 hover:underline flex items-center gap-1"
-                  title="Download manually"
-                >
-                  <ExternalLink className="w-3 h-3" /> Download manually
-                </button>
-              )}
-            </div>
-            <button
-              onClick={() => clearDownload(id)}
-              className="ml-1 p-1 text-gray-400 hover:text-gray-600 hover:bg-gray-100 dark:hover:bg-gray-700 rounded transition-colors shrink-0"
-              title="Dismiss"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        );
-      }
-      case 'cancelled':
-        return (
-          <span className="text-orange-600 dark:text-orange-400 flex items-center gap-1">
-            <AlertCircle className="w-4 h-4" />
-            Cancelled
-          </span>
-        );
-      default:
-        return null;
+    let manualUrl = null;
+    if (p.status === 'error') {
+      const { serviceName, version } = parseBinaryDownloadId(id);
+      manualUrl = resolveDownloadSourceUrl(serviceName, version);
     }
+
+    return (
+      <BinaryDownloadProgress
+        progress={p}
+        onCancel={() => handleCancelDownload(id)}
+        onDismiss={() => clearDownload(id)}
+        onRetry={onRetry ? () => { clearDownload(id); onRetry(); } : null}
+        manualUrl={manualUrl}
+        onOpenManual={manualUrl ? () => window.devbox?.system.openExternal(manualUrl) : null}
+      />
+    );
   };
 
   // ── Tab state (must be before any early return) ────────
@@ -1785,11 +1756,32 @@ function BinaryManager() {
     return count;
   };
 
+  const modalUpdatingId = updatePackageModal.open && updatePackageModal.updating
+    ? `${updatePackageModal.service}-${updatePackageModal.version}`
+    : null;
+
+  const getTabDownloadCount = (tabId) => {
+    const tabServices = {
+      language: ['php', 'nodejs', 'python', 'composer'],
+      webserver: ['nginx', 'apache'],
+      database: ['mysql', 'mariadb', 'postgresql', 'mongodb', 'sqlite', 'phpmyadmin'],
+      cache: ['redis', 'memcached'],
+      tools: ['cloudflared', 'zrok', 'mailpit', 'minio', 'git'],
+    };
+    const allowed = new Set(tabServices[tabId] || []);
+    return Object.entries(progress || {}).reduce((count, [id, entry]) => {
+      if (id === modalUpdatingId || !isDownloadActive(entry)) return count;
+      const { serviceName } = parseBinaryDownloadId(id);
+      return allowed.has(serviceName) ? count + 1 : count;
+    }, 0);
+  };
+
   // Shared props for module-level sub-components
   const sharedCardProps = {
     installed,
     downloading,
     progress,
+    modalUpdatingId,
     expandedSections,
     toggleSection,
     downloadSources,
@@ -1959,7 +1951,7 @@ function BinaryManager() {
 
               {/* In-Progress Warning Notice */}
               {updatePackageModal.updating && (
-                <div className="p-3 bg-amber-50 dark:bg-amber-900/25 border border-amber-300 dark:border-amber-700/60 rounded-lg text-xs text-amber-900 dark:text-amber-200 flex flex-col gap-2">
+                <div className="p-3.5 bg-amber-50 dark:bg-amber-900/25 border border-amber-300 dark:border-amber-700/60 rounded-lg text-xs text-amber-900 dark:text-amber-200 flex flex-col gap-2.5">
                   <div className="flex items-start gap-2.5">
                     <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 animate-pulse" />
                     <div>
@@ -1976,20 +1968,32 @@ function BinaryManager() {
                     const id = `${updatePackageModal.service}-${updatePackageModal.version}`;
                     const p = progress[id];
                     if (!p) return null;
+                    const pct = Math.max(0, Math.min(100, Math.round(p.progress || 0)));
+                    const speedLabel = formatSpeed(p.speed);
+                    const etaLabel = formatEta(p.eta);
+                    const statusLabel = p.message
+                      || (p.status === 'downloading'
+                        ? (speedLabel || 'Downloading...')
+                        : p.status === 'extracting'
+                          ? 'Extracting package...'
+                          : p.status === 'starting'
+                            ? 'Connecting...'
+                            : p.status);
                     return (
-                      <div className="mt-1 pt-2 border-t border-amber-200 dark:border-amber-800/50 space-y-1.5">
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-medium text-amber-800 dark:text-amber-300 capitalize">
-                            {p.message || (p.status === 'downloading' ? 'Downloading...' : p.status === 'extracting' ? 'Extracting package...' : p.status)}
+                      <div className="pt-2.5 border-t border-amber-200 dark:border-amber-800/50 space-y-1.5">
+                        <div className="flex items-center justify-between text-xs gap-2">
+                          <span className="font-medium text-amber-800 dark:text-amber-300 truncate">
+                            {statusLabel}
+                            {etaLabel && ` · ${etaLabel}`}
                           </span>
-                          <span className="font-mono text-amber-700 dark:text-amber-400">
-                            {p.progress || 0}% {p.total > 0 && `(${formatBytes(p.downloaded)} / ${formatBytes(p.total)})`}
+                          <span className="font-semibold font-mono tabular-nums text-amber-700 dark:text-amber-300 shrink-0">
+                            {pct}% {p.total > 0 && `(${formatBytes(p.downloaded)} / ${formatBytes(p.total)})`}
                           </span>
                         </div>
                         <div className="w-full h-2 bg-amber-200/70 dark:bg-amber-950/60 rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-amber-600 dark:bg-amber-500 transition-all duration-300"
-                            style={{ width: `${p.progress || 0}%` }}
+                            className="h-full rounded-full bg-amber-500 dark:bg-amber-400 transition-all duration-300 download-progress-shimmer"
+                            style={{ width: `${pct}%` }}
                           />
                         </div>
                       </div>
@@ -2326,6 +2330,7 @@ function BinaryManager() {
       <div className="flex gap-1 mb-5 p-1 bg-gray-100 dark:bg-gray-800 rounded-lg">
         {tabs.map(tab => {
           const tabUpdates = getTabUpdateCount(tab.id);
+          const tabDownloads = getTabDownloadCount(tab.id);
           return (
             <button
               key={tab.id}
@@ -2339,6 +2344,15 @@ function BinaryManager() {
             >
               <span className="text-base leading-none">{tab.icon}</span>
               <span className="hidden sm:inline">{tab.label}</span>
+              {tabDownloads > 0 && (
+                <span
+                  className="ml-1 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-primary-500 text-white"
+                  title={`${tabDownloads} active download${tabDownloads > 1 ? 's' : ''}`}
+                >
+                  <Loader2 className="w-2.5 h-2.5 animate-spin" />
+                  {tabDownloads}
+                </span>
+              )}
               {tabUpdates > 0 && (
                 <span className="ml-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-500 text-white animate-pulse">
                   {tabUpdates}

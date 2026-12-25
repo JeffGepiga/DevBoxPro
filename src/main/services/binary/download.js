@@ -197,15 +197,40 @@ module.exports = {
 
         const totalSize = parseInt(response.headers['content-length'], 10) || 0;
         let downloadedSize = 0;
+        const startedAt = Date.now();
+        let lastSampleTime = startedAt;
+        let lastSampleBytes = 0;
+        let smoothedSpeed = 0;
 
         response.on('data', (chunk) => {
           downloadedSize += chunk.length;
+          const now = Date.now();
+          const elapsedMs = now - lastSampleTime;
+
+          if (elapsedMs >= 400) {
+            const instantSpeed = ((downloadedSize - lastSampleBytes) / elapsedMs) * 1000;
+            smoothedSpeed = smoothedSpeed > 0
+              ? (smoothedSpeed * 0.7) + (instantSpeed * 0.3)
+              : instantSpeed;
+            lastSampleTime = now;
+            lastSampleBytes = downloadedSize;
+          } else if (smoothedSpeed === 0 && now > startedAt) {
+            smoothedSpeed = (downloadedSize / (now - startedAt)) * 1000;
+          }
+
           const progress = totalSize > 0 ? Math.round((downloadedSize / totalSize) * 100) : 0;
+          const speed = Math.round(smoothedSpeed);
+          const eta = speed > 0 && totalSize > downloadedSize
+            ? Math.ceil((totalSize - downloadedSize) / speed)
+            : null;
+
           this.emitProgress(id, {
             status: 'downloading',
             progress,
             downloaded: downloadedSize,
             total: totalSize,
+            speed,
+            eta,
           });
         });
 

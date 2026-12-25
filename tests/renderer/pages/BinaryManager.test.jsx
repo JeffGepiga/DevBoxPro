@@ -605,6 +605,173 @@ describe('BinaryManager', () => {
             delete mockDevbox.binaries.getAllPackageVersionDetails;
         }
     });
+
+    it('renders collapsed card indicator and inline speed/ETA progress with cancel', async () => {
+        mockDevbox.binaries.cancelDownload = vi.fn().mockResolvedValue(true);
+        appContextMock.downloading = { 'mysql-8.4': true };
+        appContextMock.downloadProgress = {
+            'mysql-8.4': {
+                status: 'downloading',
+                progress: 12,
+                downloaded: 85.8 * 1024 * 1024,
+                total: 741.1 * 1024 * 1024,
+                speed: 14.5 * 1024 * 1024,
+                eta: 45,
+            },
+        };
+
+        try {
+            render(
+                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                    <BinaryManager />
+                </MemoryRouter>
+            );
+
+            // Switch to Databases tab — collapsed MySQL card shows live progress pill
+            fireEvent.click(await screen.findByRole('button', { name: /Databases/i }));
+            expect(await screen.findByText('8.4 · 12%')).toBeInTheDocument();
+
+            // Expand MySQL card to inspect inline VersionRow progress widget
+            fireEvent.click(screen.getByText('MySQL'));
+            expect(await screen.findByRole('progressbar')).toHaveAttribute('aria-valuenow', '12');
+            expect(screen.getByText('14.5 MB/s')).toBeInTheDocument();
+            expect(screen.getByText(/45s left/i)).toBeInTheDocument();
+            expect(screen.getByText('85.8 MB / 741.1 MB')).toBeInTheDocument();
+
+            // Cancel button cancels the download
+            const cancelBtn = screen.getByRole('button', { name: /Cancel download/i });
+            fireEvent.click(cancelBtn);
+            await waitFor(() => {
+                expect(mockDevbox.binaries.cancelDownload).toHaveBeenCalledWith('mysql-8.4');
+                expect(appContextMock.clearDownload).toHaveBeenCalledWith('mysql-8.4');
+            });
+        } finally {
+            appContextMock.downloading = {};
+            appContextMock.downloadProgress = {};
+        }
+    });
+
+    it('renders inline retry and dismiss actions when a download fails', async () => {
+        mockDevbox.binaries.downloadGit = vi.fn().mockResolvedValue({ success: true });
+        appContextMock.downloading = {};
+        appContextMock.downloadProgress = {
+            git: {
+                status: 'error',
+                progress: 0,
+                error: 'Connection timed out',
+            },
+        };
+
+        try {
+            render(
+                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                    <BinaryManager />
+                </MemoryRouter>
+            );
+
+            fireEvent.click(await screen.findByRole('button', { name: /Tools/i }));
+
+            expect(await screen.findByText('Download Failed')).toBeInTheDocument();
+            expect(screen.getByText('Connection timed out')).toBeInTheDocument();
+
+            fireEvent.click(screen.getByRole('button', { name: /Retry/i }));
+            await waitFor(() => {
+                expect(appContextMock.clearDownload).toHaveBeenCalledWith('git');
+                expect(mockDevbox.binaries.downloadGit).toHaveBeenCalledTimes(1);
+            });
+        } finally {
+            appContextMock.downloading = {};
+            appContextMock.downloadProgress = {};
+        }
+    });
+
+    it('suppresses background row progress while Safe Update modal is open and updating', async () => {
+        let resolveUpdate;
+        mockDevbox.binaries.getInstalled.mockResolvedValue({
+            mariadb: { '10.11': true },
+        });
+        mockDevbox.binaries.getServiceConfig.mockResolvedValue({
+            versions: { mariadb: ['10.11'] },
+        });
+        mockDevbox.binaries.getAllPackageVersionDetails = vi.fn().mockResolvedValue({
+            mariadb: {
+                '10.11': {
+                    hasUpdate: true,
+                    installedVersion: '10.11.19',
+                    configuredVersion: '10.11.20',
+                },
+            },
+        });
+        mockDevbox.binaries.checkPackageModifications = vi.fn().mockResolvedValue({
+            hasModifications: false,
+            modifiedFiles: [],
+        });
+        mockDevbox.binaries.updatePackage = vi.fn(() => new Promise((resolve) => {
+            resolveUpdate = resolve;
+        }));
+
+        appContextMock.downloading = { 'mariadb-10.11': true };
+        appContextMock.downloadProgress = {
+            'mariadb-10.11': {
+                status: 'downloading',
+                progress: 19,
+                downloaded: 16.6 * 1024 * 1024,
+                total: 89.8 * 1024 * 1024,
+                speed: 8.3 * 1024 * 1024,
+                eta: 9,
+            },
+        };
+
+        try {
+            const { rerender } = render(
+                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                    <BinaryManager />
+                </MemoryRouter>
+            );
+
+            // Start idle so Update button is clickable
+            appContextMock.downloading = {};
+            appContextMock.downloadProgress = {};
+            rerender(
+                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                    <BinaryManager />
+                </MemoryRouter>
+            );
+
+            fireEvent.click(await screen.findByRole('button', { name: /Databases/i }));
+            fireEvent.click(await screen.findByText('MariaDB'));
+            fireEvent.click(await screen.findByRole('button', { name: /^Update$/i }));
+
+            const confirmBtn = await screen.findByRole('button', { name: /Update to v10\.11\.20/i });
+            appContextMock.downloading = { 'mariadb-10.11': true };
+            appContextMock.downloadProgress = {
+                'mariadb-10.11': {
+                    status: 'downloading',
+                    progress: 19,
+                    downloaded: 16.6 * 1024 * 1024,
+                    total: 89.8 * 1024 * 1024,
+                    speed: 8.3 * 1024 * 1024,
+                    eta: 9,
+                },
+            };
+            fireEvent.click(confirmBtn);
+
+            // Modal shows progress, background row does NOT render a duplicate progressbar
+            expect(await screen.findByText(/Update in progress/i)).toBeInTheDocument();
+            expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+
+            resolveUpdate({ success: true });
+            await waitFor(() => {
+                expect(screen.queryByText(/Update in progress/i)).not.toBeInTheDocument();
+            });
+        } finally {
+            appContextMock.downloading = {};
+            appContextMock.downloadProgress = {};
+            delete mockDevbox.binaries.getAllPackageVersionDetails;
+            delete mockDevbox.binaries.checkPackageModifications;
+            delete mockDevbox.binaries.updatePackage;
+        }
+    });
 });
 
 

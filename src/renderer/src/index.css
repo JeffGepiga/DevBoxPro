@@ -235,6 +235,61 @@
   }
 }
 
+/* Download progress bar animations */
+@keyframes download-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(200%);
+  }
+}
+
+@keyframes download-indeterminate {
+  0% {
+    transform: translateX(-100%);
+    width: 40%;
+  }
+  50% {
+    transform: translateX(80%);
+    width: 55%;
+  }
+  100% {
+    transform: translateX(260%);
+    width: 40%;
+  }
+}
+
+.download-progress-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.download-progress-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 50%;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.35) 50%,
+    transparent 100%
+  );
+  animation: download-shimmer 1.8s ease-in-out infinite;
+}
+
+.download-progress-indeterminate {
+  animation: download-indeterminate 1.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .download-progress-shimmer::after,
+  .download-progress-indeterminate {
+    animation: none;
+  }
+}
+
 /* Log viewer styles */
 .log-viewer {
   @apply font-mono text-xs leading-relaxed;
