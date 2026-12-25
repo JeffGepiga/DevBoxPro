@@ -462,8 +462,8 @@ function Services() {
       if (runningProjects.length > 0) {
         await window.devbox?.projects.stopAll();
 
-        const standaloneRunningCards = serviceCards.filter((card) => card.isRunning && !requiredServices.has(card.serviceName));
-        for (const card of standaloneRunningCards) {
+        const remainingRunningCards = serviceCards.filter((card) => card.isRunning);
+        for (const card of remainingRunningCards) {
           const version = card.type === 'version' ? card.version : null;
           await window.devbox?.services.stop(card.serviceName, version);
         }

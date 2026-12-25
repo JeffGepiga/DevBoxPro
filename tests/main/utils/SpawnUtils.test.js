@@ -218,6 +218,25 @@ describe('getProcessPidsByPath()', () => {
             expect(getProcessPidsByPath('php', '/usr/bin')).toEqual([]);
         }
     });
+
+    it('finds running process PIDs on Windows without relying on wmic.exe', () => {
+        if (process.platform === 'win32') {
+            const path = require('path');
+            const { spawn } = require('child_process');
+            const exeName = path.basename(process.execPath);
+            const exeDir = path.dirname(process.execPath);
+            const child = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 10000)'], {
+                stdio: 'ignore',
+                windowsHide: true,
+            });
+            try {
+                const pids = getProcessPidsByPath(exeName, exeDir);
+                expect(pids).toContain(child.pid);
+            } finally {
+                child.kill();
+            }
+        }
+    });
 });
 
 describe('waitForProcessesByPathExit()', () => {

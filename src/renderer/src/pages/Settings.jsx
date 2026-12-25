@@ -72,18 +72,34 @@ function Settings() {
       }
 
       // If credentials changed, sync to all database versions
+      let syncWarning = null;
       if (credentialsChanged) {
         try {
-          await window.devbox?.database.syncCredentialsToAllVersions(newUser, newPassword, oldPassword);
+          const syncResult = await window.devbox?.database.syncCredentialsToAllVersions(newUser, newPassword, oldPassword);
+          const failedEntries = [
+            ...(syncResult?.mysql || []).filter((item) => !item.success).map((item) => `MySQL ${item.version}: ${item.error || 'restart failed'}`),
+            ...(syncResult?.mariadb || []).filter((item) => !item.success).map((item) => `MariaDB ${item.version}: ${item.error || 'restart failed'}`),
+          ];
+          if (syncResult?.success === false || failedEntries.length > 0) {
+            syncWarning = failedEntries.join('; ') || syncResult?.error || 'Database failed to restart with the new credentials.';
+          }
         } catch (syncError) {
-          // Sync error logged to system log on backend
+          syncWarning = syncError?.message || 'Failed to sync credentials to running databases.';
         }
       }
 
       // Refresh settings in context so other components get the updated values
       await refreshSettings();
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
+      if (syncWarning) {
+        await showAlert({
+          title: 'Database Restart Required',
+          message: `Settings were saved, but running databases could not apply the new credentials automatically: ${syncWarning}`,
+          type: 'warning',
+        });
+      } else {
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2000);
+      }
     } catch (error) {
       // Error saving settings
       await showAlert({ title: 'Error', message: 'Failed to save settings', type: 'error' });

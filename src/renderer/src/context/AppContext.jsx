@@ -113,6 +113,14 @@ export function AppProvider({ children }) {
         ]);
 
         dispatch({ type: 'SET_PROJECTS', payload: projects });
+        for (const project of projects || []) {
+          if (project.isStarting && !project.isRunning) {
+            dispatch({
+              type: 'SET_PROJECT_LOADING',
+              payload: { projectId: project.id, loadingState: 'starting' },
+            });
+          }
+        }
         dispatch({ type: 'SET_SERVICES', payload: services });
         dispatch({ type: 'SET_SETTINGS', payload: settings });
       } catch (error) {

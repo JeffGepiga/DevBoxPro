@@ -20,6 +20,7 @@ class ProjectManager {
     this.managers = managers;
     this.runningProjects = new Map();
     this.startingProjects = new Set();
+    this.autoStartingProjects = new Set();
     this.pendingProjectStops = new Map();
     this.projectServers = new Map();
     this.compatibilityManager = new CompatibilityManager();

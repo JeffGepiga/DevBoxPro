@@ -277,6 +277,7 @@ describe('ServiceManager', () => {
 
         it('rehydrates already-running managed database services during initialize', async () => {
             const checkPortOpenSpy = vi.spyOn(mgr, 'checkPortOpen').mockImplementation(async (port) => port === 3306);
+            const managedSpy = vi.spyOn(mgr, 'isManagedServiceListeningOnPort').mockResolvedValue(true);
 
             await mgr.initialize();
 
@@ -290,10 +291,27 @@ describe('ServiceManager', () => {
             }));
 
             checkPortOpenSpy.mockRestore();
+            managedSpy.mockRestore();
+        });
+
+        it('does not falsely rehydrate external/WSL listeners on port 3306 or 11211 as DevBox services', async () => {
+            const checkPortOpenSpy = vi.spyOn(mgr, 'checkPortOpen').mockImplementation(async (port) => port === 3306 || port === 11211);
+            const managedSpy = vi.spyOn(mgr, 'isManagedServiceListeningOnPort').mockResolvedValue(false);
+
+            await mgr.initialize();
+
+            expect(mgr.serviceStatus.get('mysql').status).toBe('stopped');
+            expect(mgr.runningVersions.get('mysql').size).toBe(0);
+            expect(mgr.serviceStatus.get('memcached').status).toBe('stopped');
+            expect(mgr.runningVersions.get('memcached').size).toBe(0);
+
+            checkPortOpenSpy.mockRestore();
+            managedSpy.mockRestore();
         });
 
         it('rehydrates already-running managed MariaDB services during initialize', async () => {
             const checkPortOpenSpy = vi.spyOn(mgr, 'checkPortOpen').mockImplementation(async (port) => port === 3310);
+            const managedSpy = vi.spyOn(mgr, 'isManagedServiceListeningOnPort').mockResolvedValue(true);
 
             await mgr.initialize();
 
@@ -307,6 +325,7 @@ describe('ServiceManager', () => {
             }));
 
             checkPortOpenSpy.mockRestore();
+            managedSpy.mockRestore();
         });
 
         it('does not start a second copy of a rehydrated versioned service', async () => {
@@ -762,6 +781,48 @@ describe('ServiceManager', () => {
 
             expect(mockTreeKill).not.toHaveBeenCalled();
         }, 10000);
+    });
+
+    describe('syncCredentialsToAllVersions', () => {
+        it('restarts running MySQL with allowAdoptExisting disabled and updates database dbConfig', async () => {
+            vi.useFakeTimers();
+            mgr.managers.database = { dbConfig: { user: 'root', password: 'old' } };
+            mgr.runningVersions.get('mysql').set('8.4', { port: 3306, startedAt: new Date() });
+
+            vi.spyOn(mgr, 'stopService').mockResolvedValue({ success: true, service: 'mysql', version: '8.4' });
+            vi.spyOn(mgr, 'startService').mockResolvedValue({ success: true, service: 'mysql', version: '8.4', status: 'running' });
+
+            const syncPromise = mgr.syncCredentialsToAllVersions('root', '', 'old');
+            await vi.runAllTimersAsync();
+            const result = await syncPromise;
+
+            expect(result.success).toBe(true);
+            expect(result.mysql).toEqual([{ version: '8.4', success: true }]);
+            expect(mgr.managers.database.dbConfig).toEqual({ user: 'root', password: '' });
+            expect(mgr.stopService).toHaveBeenCalledWith('mysql', '8.4');
+            expect(mgr.startService).toHaveBeenCalledWith('mysql', '8.4', { allowAdoptExisting: false });
+        });
+
+        it('reports failure and does not call startService when stopService fails to release the database port', async () => {
+            mgr.runningVersions.get('mysql').set('8.4', { port: 3306, startedAt: new Date() });
+
+            vi.spyOn(mgr, 'stopService').mockResolvedValue({
+                success: false,
+                service: 'mysql',
+                version: '8.4',
+                error: 'Port 3306 is still in use',
+            });
+            vi.spyOn(mgr, 'startService').mockResolvedValue({ success: true });
+
+            const result = await mgr.syncCredentialsToAllVersions('root', '', 'old');
+
+            expect(result.success).toBe(false);
+            expect(result.mysql).toEqual([
+                { version: '8.4', success: false, error: 'Port 3306 is still in use' },
+            ]);
+            expect(result.error).toContain('Port 3306 is still in use');
+            expect(mgr.startService).not.toHaveBeenCalled();
+        });
     });
 
     describe('restartService', () => {

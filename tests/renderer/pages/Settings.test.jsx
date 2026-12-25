@@ -127,6 +127,32 @@ describe('Settings', () => {
         });
     });
 
+    it('alerts the user when database credential sync fails to restart a running database', async () => {
+        window.devbox.database.syncCredentialsToAllVersions.mockResolvedValueOnce({
+            success: false,
+            mysql: [{ version: '8.4', success: false, error: 'Port 3306 is still in use' }],
+            mariadb: [],
+            error: '8.4: Port 3306 is still in use',
+        });
+
+        render(<Settings />);
+
+        fireEvent.click(screen.getByRole('button', { name: 'Network' }));
+
+        const passInput = screen.getAllByPlaceholderText('Leave empty for no password')[0];
+        fireEvent.change(passInput, { target: { value: 'newpass' } });
+
+        fireEvent.click(screen.getByRole('button', { name: /Save Changes/i }));
+
+        await waitFor(() => {
+            expect(mockShowAlert).toHaveBeenCalledWith(expect.objectContaining({
+                title: 'Database Restart Required',
+                type: 'warning',
+                message: expect.stringContaining('Port 3306 is still in use'),
+            }));
+        });
+    });
+
     it('calls reset API when Reset is clicked and confirmed', async () => {
         render(<Settings />);
 

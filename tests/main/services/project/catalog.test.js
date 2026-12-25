@@ -48,6 +48,20 @@ describe('project/catalog', () => {
     ]);
   });
 
+  it('marks queued auto-starting projects with isStarting: true', () => {
+    const ctx = makeContext({
+      configStore: {
+        get: vi.fn(() => [{ id: 'proj-1', name: 'One', autoStart: true }, { id: 'proj-2', name: 'Two' }]),
+      },
+      autoStartingProjects: new Set(['proj-1']),
+    });
+
+    expect(ctx.getAllProjects()).toEqual([
+      { id: 'proj-1', name: 'One', autoStart: true, isRunning: false, isStarting: true },
+      { id: 'proj-2', name: 'Two', isRunning: false },
+    ]);
+  });
+
   it('exports project configuration with enabled PHP extensions only', async () => {
     const ctx = makeContext({
       getProject: vi.fn(() => ({

@@ -654,7 +654,7 @@ function BinaryManager() {
       if (result) {
         setInstalled(result);
       }
-      loadPhpDetails();
+      await loadPhpDetails();
       return result;
     } catch (error) {
       // Error refreshing installed binaries
@@ -1054,8 +1054,12 @@ function BinaryManager() {
     try {
       const result = await window.devbox?.binaries.applyUpdates();
       if (result?.success) {
-        // Reload download URLs and service config
-        await Promise.all([loadDownloadUrls(), loadServiceConfig()]);
+        // Reload download URLs, service config, installed state, and package version details
+        await Promise.all([
+          loadDownloadUrls(),
+          loadServiceConfig(),
+          forceRefreshInstalled(),
+        ]);
         setShowUpdateModal(false);
         setUpdateResult(null);
       }

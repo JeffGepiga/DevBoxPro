@@ -48,6 +48,7 @@ module.exports = {
     const {
       attemptedRedoRecovery = false,
       attemptedDataDictionaryRecovery = false,
+      allowAdoptExisting = true,
     } = startupOptions;
     const mysqlPath = this.getMySQLPath(version);
     const mysqldPath = path.join(mysqlPath, 'bin', process.platform === 'win32' ? 'mysqld.exe' : 'mysqld');
@@ -80,7 +81,11 @@ module.exports = {
     if (!await isPortAvailable(port)) {
       const healthyExpectedPort = await this.checkPortOpen(defaultPort);
       const noTrackedMysql = (this.runningVersions.get('mysql')?.size || 0) === 0;
-      if (healthyExpectedPort && ((status?.status === 'error' && status.version === version) || noTrackedMysql)) {
+      const isManagedMysql = healthyExpectedPort
+        && allowAdoptExisting
+        && ((status?.status === 'error' && status.version === version) || noTrackedMysql)
+        && await this.isManagedServiceListeningOnPort('mysql', version, defaultPort);
+      if (isManagedMysql) {
         this.serviceConfigs.mysql.actualPort = defaultPort;
         this.runningVersions.get('mysql').set(version, { port: defaultPort, startedAt: new Date() });
         status.port = defaultPort;
@@ -641,16 +646,33 @@ port=${port}
 
     this.managers.log?.systemInfo(`Database credentials changed: user=${newUser}, password=${newPassword ? 'set' : 'empty'}`);
 
+    if (this.managers.database?.dbConfig) {
+      this.managers.database.dbConfig.user = newUser;
+      this.managers.database.dbConfig.password = newPassword;
+    }
+
     const runningMySql = this.runningVersions.get('mysql');
     const mysqlVersionsToRestart = runningMySql ? Array.from(runningMySql.keys()) : [];
+    if (mysqlVersionsToRestart.length === 0) {
+      const mysqlStatus = this.serviceStatus.get('mysql');
+      if (mysqlStatus?.status === 'running' && mysqlStatus.version) {
+        mysqlVersionsToRestart.push(mysqlStatus.version);
+      }
+    }
 
     for (const version of mysqlVersionsToRestart) {
       try {
         this.managers.log?.systemInfo(`Restarting MySQL ${version} to apply new credentials...`);
-        await this.stopService('mysql', version);
+        const stopResult = await this.stopService('mysql', version);
+        if (stopResult && stopResult.success === false) {
+          throw new Error(stopResult.error || `Failed to stop MySQL ${version}`);
+        }
         await new Promise(resolve => setTimeout(resolve, 1000));
-        await this.startService('mysql', version);
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        const startResult = await this.startService('mysql', version, { allowAdoptExisting: false });
+        if (startResult && startResult.success === false) {
+          throw new Error(startResult.error || `Failed to start MySQL ${version}`);
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000));
         results.mysql.push({ version, success: true });
       } catch (error) {
         this.managers.log?.systemError(`Failed to restart MySQL ${version}`, { error: error.message });
@@ -660,14 +682,26 @@ port=${port}
 
     const runningMariaDB = this.runningVersions.get('mariadb');
     const mariadbVersionsToRestart = runningMariaDB ? Array.from(runningMariaDB.keys()) : [];
+    if (mariadbVersionsToRestart.length === 0) {
+      const mariaStatus = this.serviceStatus.get('mariadb');
+      if (mariaStatus?.status === 'running' && mariaStatus.version) {
+        mariadbVersionsToRestart.push(mariaStatus.version);
+      }
+    }
 
     for (const version of mariadbVersionsToRestart) {
       try {
         this.managers.log?.systemInfo(`Restarting MariaDB ${version} to apply new credentials...`);
-        await this.stopService('mariadb', version);
+        const stopResult = await this.stopService('mariadb', version);
+        if (stopResult && stopResult.success === false) {
+          throw new Error(stopResult.error || `Failed to stop MariaDB ${version}`);
+        }
         await new Promise(resolve => setTimeout(resolve, 1000));
-        await this.startService('mariadb', version);
-        await new Promise(resolve => setTimeout(resolve, 2000));
+        const startResult = await this.startService('mariadb', version);
+        if (startResult && startResult.success === false) {
+          throw new Error(startResult.error || `Failed to start MariaDB ${version}`);
+        }
+        await new Promise(resolve => setTimeout(resolve, 1000));
         results.mariadb.push({ version, success: true });
       } catch (error) {
         this.managers.log?.systemError(`Failed to restart MariaDB ${version}`, { error: error.message });
@@ -675,7 +709,14 @@ port=${port}
       }
     }
 
-    return results;
+    const failed = [...results.mysql, ...results.mariadb].filter((entry) => !entry.success);
+    return {
+      ...results,
+      success: failed.length === 0,
+      error: failed.length > 0
+        ? failed.map((entry) => `${entry.version}: ${entry.error || 'Failed to restart'}`).join('; ')
+        : null,
+    };
   },
 
   async updateMySQLCredentials(clientPath, port, newUser, newPassword, currentPassword) {

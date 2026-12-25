@@ -1,7 +1,7 @@
 const fs = require('fs-extra');
 const path = require('path');
 const { spawn } = require('child_process');
-const { isPortAvailable, findAvailablePort } = require('../../utils/PortUtils');
+const { isPortAvailable, findAvailablePort, getProcessOnPort } = require('../../utils/PortUtils');
 const { SERVICE_VERSIONS } = require('../../../shared/serviceConfig');
 
 async function waitForPortsReleased(httpPort, httpsPort, timeoutMs = 8000) {
@@ -139,6 +139,106 @@ module.exports = {
     }
   },
 
+  getManagedServiceProcessSpec(serviceName, version = null) {
+    const resolvedVersion = version || DEFAULT_SERVICE_VERSIONS[serviceName] || null;
+    const dataPath = this.getDataPath();
+
+    switch (serviceName) {
+      case 'mysql':
+        return {
+          processName: 'mysqld.exe',
+          servicePath: this.getMySQLPath(resolvedVersion || '8.4'),
+          dataDir: path.join(dataPath, 'mysql', resolvedVersion || '8.4'),
+        };
+      case 'mariadb':
+        return {
+          processName: 'mariadbd.exe',
+          servicePath: this.getMariaDBPath(resolvedVersion || '11.4'),
+          dataDir: path.join(dataPath, 'mariadb', resolvedVersion || '11.4'),
+        };
+      case 'redis':
+        return {
+          processName: 'redis-server.exe',
+          servicePath: this.getRedisPath(resolvedVersion || '7.4'),
+          dataDir: path.join(dataPath, 'redis', resolvedVersion || '7.4'),
+        };
+      case 'postgresql':
+        return {
+          processName: 'postgres.exe',
+          servicePath: this.getPostgresqlPath(resolvedVersion || '17'),
+          dataDir: path.join(dataPath, 'postgresql', resolvedVersion || '17'),
+        };
+      case 'mongodb':
+        return {
+          processName: 'mongod.exe',
+          servicePath: this.getMongodbPath(resolvedVersion || '8.0'),
+          dataDir: path.join(dataPath, 'mongodb', resolvedVersion || '8.0'),
+        };
+      case 'memcached':
+        return {
+          processName: 'memcached.exe',
+          servicePath: this.getMemcachedPath(resolvedVersion || '1.6'),
+          dataDir: path.join(dataPath, 'memcached', resolvedVersion || '1.6'),
+        };
+      case 'mailpit':
+        return {
+          processName: 'mailpit.exe',
+          servicePath: this.getMailpitPath(),
+          dataDir: null,
+        };
+      case 'minio':
+        return {
+          processName: 'minio.exe',
+          servicePath: this.getMinioPath(),
+          dataDir: path.join(dataPath, 'minio'),
+        };
+      default:
+        return null;
+    }
+  },
+
+  async isManagedServiceListeningOnPort(serviceName, version, port) {
+    if (process.platform !== 'win32') {
+      return true;
+    }
+
+    const spec = this.getManagedServiceProcessSpec(serviceName, version);
+    if (!spec) {
+      return true;
+    }
+
+    const { getProcessPidsByPath, getProcessDetailsByPid } = require('../../utils/SpawnUtils');
+    const { processName, servicePath, dataDir } = spec;
+
+    const managedPids = getProcessPidsByPath(processName, servicePath);
+    if (!managedPids || managedPids.length === 0) {
+      return false;
+    }
+
+    const owner = await getProcessOnPort(port);
+    if (!owner?.pid) {
+      return false;
+    }
+
+    if (managedPids.includes(owner.pid)) {
+      return true;
+    }
+
+    const details = await getProcessDetailsByPid(owner.pid);
+    if (!details) {
+      return false;
+    }
+
+    const normalizedServicePath = path.normalize(servicePath).toLowerCase();
+    const normalizedDataDir = dataDir ? path.normalize(dataDir).toLowerCase() : null;
+    const normalizedExec = path.normalize(details.executablePath || '').toLowerCase();
+    const normalizedCmd = String(details.commandLine || '').replace(/\//g, '\\').toLowerCase();
+
+    return normalizedExec.startsWith(normalizedServicePath)
+      || normalizedCmd.includes(normalizedServicePath)
+      || (normalizedDataDir ? normalizedCmd.includes(normalizedDataDir) : false);
+  },
+
   async rehydrateManagedServiceState(serviceName, version = null) {
     const config = this.serviceConfigs[serviceName];
     if (!config) {
@@ -164,6 +264,10 @@ module.exports = {
       : config.defaultPort;
 
     if (!await this.checkPortOpen(expectedPort)) {
+      return false;
+    }
+
+    if (!await this.isManagedServiceListeningOnPort(serviceName, resolvedVersion, expectedPort)) {
       return false;
     }
 
@@ -213,7 +317,7 @@ module.exports = {
     return results;
   },
 
-  async startService(serviceName, version = null) {
+  async startService(serviceName, version = null, startupOptions = {}) {
     if (process.env.PLAYWRIGHT_TEST === 'true') {
       const status = this.serviceStatus.get(serviceName);
       if (status) {
@@ -270,7 +374,11 @@ module.exports = {
             await this.startApache(version);
             break;
           case 'mysql':
-            await this.startMySQL(version);
+            if (startupOptions && Object.keys(startupOptions).length > 0) {
+              await this.startMySQL(version, startupOptions);
+            } else {
+              await this.startMySQL(version);
+            }
             break;
           case 'mariadb':
             await this.startMariaDB(version);
@@ -512,7 +620,9 @@ module.exports = {
     await new Promise(resolve => setTimeout(resolve, 500));
 
     if (serviceName === 'redis' && servicePort) {
-      let released = await waitForPortReleased(servicePort, 5000);
+      let released = (!proc && require('os').platform() === 'win32')
+        ? await isPortAvailable(servicePort)
+        : await waitForPortReleased(servicePort, 5000);
 
       if (!released && require('os').platform() === 'win32') {
         try {
@@ -541,11 +651,17 @@ module.exports = {
     }
 
     if ((serviceName === 'mysql' || serviceName === 'mariadb') && servicePort) {
-      let released = await waitForPortReleased(servicePort, 8000);
-
-      if (!released && require('os').platform() === 'win32') {
+      const cleanupDatabaseProcessOnWindows = async () => {
+        if (require('os').platform() !== 'win32') {
+          return;
+        }
         try {
-          const { killProcessesByPath, waitForProcessesByPathExit } = require('../../utils/SpawnUtils');
+          const {
+            killProcessesByPath,
+            waitForProcessesByPathExit,
+            getProcessDetailsByPid,
+            killProcessByPid,
+          } = require('../../utils/SpawnUtils');
           const processName = serviceName === 'mysql' ? 'mysqld.exe' : 'mariadbd.exe';
           const servicePath = serviceName === 'mysql'
             ? this.getMySQLPath(version || '8.4')
@@ -553,13 +669,45 @@ module.exports = {
 
           await killProcessesByPath(processName, servicePath);
           await waitForProcessesByPathExit(processName, servicePath, 8000);
-          released = await waitForPortReleased(servicePort, 5000);
+
+          if (!await isPortAvailable(servicePort)) {
+            const owner = await getProcessOnPort(servicePort);
+            if (owner?.pid) {
+              const details = await getProcessDetailsByPid(owner.pid);
+              const normalizedServicePath = path.normalize(servicePath).toLowerCase();
+              const normalizedDataDir = path.normalize(path.join(this.getDataPath(), serviceName, version || (serviceName === 'mysql' ? '8.4' : '11.4'))).toLowerCase();
+              const normalizedExec = path.normalize(details?.executablePath || '').toLowerCase();
+              const normalizedCmd = String(details?.commandLine || '').replace(/\//g, '\\').toLowerCase();
+              const isManagedDbProcess = normalizedExec.startsWith(normalizedServicePath)
+                || normalizedCmd.includes(normalizedServicePath)
+                || normalizedCmd.includes(normalizedDataDir);
+
+              if (isManagedDbProcess) {
+                await killProcessByPid(owner.pid, true);
+              }
+            }
+          }
         } catch (error) {
           this.managers.log?.systemWarn('Error during database service cleanup', {
             service: serviceName,
             version,
             error: error.message,
           });
+        }
+      };
+
+      let released;
+      if (!proc && require('os').platform() === 'win32') {
+        released = await isPortAvailable(servicePort);
+        if (!released) {
+          await cleanupDatabaseProcessOnWindows();
+          released = await waitForPortReleased(servicePort, 8000);
+        }
+      } else {
+        released = await waitForPortReleased(servicePort, 8000);
+        if (!released && require('os').platform() === 'win32') {
+          await cleanupDatabaseProcessOnWindows();
+          released = await waitForPortReleased(servicePort, 5000);
         }
       }
 
@@ -578,6 +726,26 @@ module.exports = {
           status.version = version;
         }
         return { success: false, service: serviceName, version, error: `Port ${servicePort} is still in use` };
+      }
+    }
+
+    if (['memcached', 'postgresql', 'mongodb', 'mailpit', 'minio'].includes(serviceName) && servicePort && require('os').platform() === 'win32') {
+      const spec = this.getManagedServiceProcessSpec(serviceName, version);
+      if (spec) {
+        let released = proc ? await waitForPortReleased(servicePort, 5000) : await isPortAvailable(servicePort);
+        if (!released) {
+          try {
+            const { killProcessesByPath, waitForProcessesByPathExit } = require('../../utils/SpawnUtils');
+            await killProcessesByPath(spec.processName, spec.servicePath);
+            await waitForProcessesByPathExit(spec.processName, spec.servicePath, 5000);
+          } catch (error) {
+            this.managers.log?.systemWarn(`Error during ${serviceName} cleanup`, {
+              service: serviceName,
+              version,
+              error: error.message,
+            });
+          }
+        }
       }
     }
 

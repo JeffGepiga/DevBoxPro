@@ -234,29 +234,42 @@ function isProcessRunning(processName) {
 }
 
 /**
- * Get PIDs of processes matching criteria using WMIC
+ * Get PIDs of processes matching criteria using PowerShell CIM (works on Windows 10 & 11+, where wmic.exe is removed)
  * @param {string} processName - Process name (e.g., 'php.exe')
- * @param {string} pathFilter - Filter by command line containing this path
+ * @param {string} pathFilter - Filter by executable path or command line containing this path
  * @returns {number[]} - Array of PIDs
  */
 function getProcessPidsByPath(processName, pathFilter) {
-    if (process.platform !== 'win32') return [];
+    if (process.platform !== 'win32' || !processName) return [];
 
-    const escapedPath = pathFilter.replace(/\\/g, '\\\\');
-    const result = spawnSyncSafe('wmic.exe', [
-        'process',
-        'where',
-        `name='${processName}' and commandline like '%${escapedPath}%'`,
-        'get',
-        'processid'
-    ], {
-        timeout: 5000,
+    const normalizedName = String(processName).trim().toLowerCase();
+    const normalizedPath = String(pathFilter || '').trim().replace(/\//g, '\\').replace(/\\+$/, '');
+    const escapedName = normalizedName.replace(/'/g, "''");
+    const escapedPath = normalizedPath.replace(/'/g, "''");
+
+    const psScript = `
+$ErrorActionPreference = 'SilentlyContinue'
+$targetName = '${escapedName}'
+$targetPath = '${escapedPath}'
+Get-CimInstance Win32_Process | Where-Object {
+    $_.ProcessId -ne $PID -and $_.ProcessId -ne ${process.pid} -and
+    $_.Name -and $_.Name.ToLowerInvariant() -eq $targetName -and (
+        -not $targetPath -or
+        ($_.ExecutablePath -and $_.ExecutablePath.Replace('/', '\\').IndexOf($targetPath, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) -or
+        ($_.CommandLine -and $_.CommandLine.Replace('/', '\\').IndexOf($targetPath, [System.StringComparison]::OrdinalIgnoreCase) -ge 0)
+    )
+} | ForEach-Object { $_.ProcessId }
+`.trim();
+
+    const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+    const result = spawnSyncSafe('powershell.exe', ['-NoProfile', '-EncodedCommand', encoded], {
+        timeout: 8000,
     });
 
-    if (result.status !== 0) return [];
+    if (result.status !== 0 || !result.stdout) return [];
 
     return result.stdout
-        .split('\n')
+        .split(/\r?\n/)
         .map(line => line.trim())
         .filter(line => /^\d+$/.test(line))
         .map(line => parseInt(line, 10));

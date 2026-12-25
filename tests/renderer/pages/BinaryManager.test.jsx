@@ -40,6 +40,8 @@ const mockDevbox = {
         downloadZrok: vi.fn().mockResolvedValue({ success: true }),
         downloadGit: vi.fn().mockResolvedValue({ success: true }),
         getAllPhpVersionDetails: vi.fn().mockResolvedValue({}),
+        checkForUpdates: vi.fn().mockResolvedValue({ success: true, hasUpdates: false, updates: [] }),
+        applyUpdates: vi.fn().mockResolvedValue({ success: true, appliedCount: 1 }),
         checkPhpModifications: vi.fn().mockResolvedValue({ hasModifications: false, modifiedFiles: [] }),
         getRunningConflicts: vi.fn().mockResolvedValue({ hasConflicts: false, items: [] }),
         updatePhp: vi.fn().mockResolvedValue({ success: true }),
@@ -545,6 +547,63 @@ describe('BinaryManager', () => {
             expect(appContextMock.clearDownload).toHaveBeenCalledWith('zrok');
             expect(screen.queryByText(/Update Available/i)).not.toBeInTheDocument();
         });
+    });
+
+    it('refreshes installed binaries and package version details immediately after applying cloud updates', async () => {
+        const getAllPackageVersionDetails = vi.fn().mockResolvedValue({
+            php: {},
+            nodejs: {},
+            python: {},
+            mysql: {},
+            mariadb: {},
+        });
+        mockDevbox.binaries.getAllPackageVersionDetails = getAllPackageVersionDetails;
+        mockDevbox.binaries.checkForUpdates.mockResolvedValueOnce({
+            success: true,
+            hasUpdates: true,
+            currentVersion: '1.1.8',
+            remoteVersion: '1.1.9',
+            updates: [
+                { service: 'php', version: '8.4', current: '8.4.1', latest: '8.4.2' },
+            ],
+        });
+        mockDevbox.binaries.applyUpdates.mockResolvedValueOnce({
+            success: true,
+            appliedCount: 1,
+            version: '1.1.9',
+        });
+
+        try {
+            render(
+                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                    <BinaryManager />
+                </MemoryRouter>
+            );
+
+            await waitFor(() => {
+                expect(getAllPackageVersionDetails).toHaveBeenCalledTimes(1);
+            });
+
+            mockDevbox.binaries.getInstalled.mockClear();
+            mockDevbox.binaries.getDownloadUrls.mockClear();
+            mockDevbox.binaries.getServiceConfig.mockClear();
+            getAllPackageVersionDetails.mockClear();
+
+            fireEvent.click(await screen.findByRole('button', { name: /Check Updates/i }));
+
+            const applyBtn = await screen.findByRole('button', { name: /Apply Updates/i });
+            fireEvent.click(applyBtn);
+
+            await waitFor(() => {
+                expect(mockDevbox.binaries.applyUpdates).toHaveBeenCalledTimes(1);
+                expect(mockDevbox.binaries.getDownloadUrls).toHaveBeenCalledTimes(1);
+                expect(mockDevbox.binaries.getServiceConfig).toHaveBeenCalledTimes(1);
+                expect(mockDevbox.binaries.getInstalled).toHaveBeenCalledTimes(1);
+                expect(getAllPackageVersionDetails).toHaveBeenCalledTimes(1);
+            });
+        } finally {
+            delete mockDevbox.binaries.getAllPackageVersionDetails;
+        }
     });
 });
 

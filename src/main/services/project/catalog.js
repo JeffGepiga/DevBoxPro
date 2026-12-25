@@ -3,10 +3,14 @@ const fs = require('fs-extra');
 
 module.exports = {
   getAllProjects() {
-    return this.configStore.get('projects', []).map((project) => ({
-      ...project,
-      isRunning: this.runningProjects.has(project.id),
-    }));
+    return this.configStore.get('projects', []).map((project) => {
+      const isStarting = Boolean(this.startingProjects?.has(project.id) || this.autoStartingProjects?.has(project.id));
+      return {
+        ...project,
+        isRunning: this.runningProjects.has(project.id),
+        ...(isStarting ? { isStarting: true } : {}),
+      };
+    });
   },
 
   getProject(id) {
@@ -14,6 +18,9 @@ module.exports = {
     const project = projects.find((entry) => entry.id === id);
     if (project) {
       project.isRunning = this.runningProjects.has(id);
+      if (this.startingProjects?.has(id) || this.autoStartingProjects?.has(id)) {
+        project.isStarting = true;
+      }
     }
     return project;
   },

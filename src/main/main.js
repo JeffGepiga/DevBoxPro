@@ -452,6 +452,15 @@ async function startup() {
     // cannot beat handler setup during installer-launched startup.
     setupIpcHandlers(ipcMain, managers, () => mainWindow);
 
+    // Mark auto-start projects as starting BEFORE loading the window so the
+    // Dashboard renders their loading spinners immediately on first paint
+    // (instead of waiting for deferred init and core services to finish).
+    const configuredProjects = managers.config.get('projects', []);
+    const initialAutoStartProjects = configuredProjects.filter(p => p.autoStart);
+    for (const project of initialAutoStartProjects) {
+      managers.project.autoStartingProjects?.add(project.id);
+    }
+
     // Create main window immediately so user sees the app
     await ensureMainWindow();
 
@@ -485,17 +494,20 @@ async function startup() {
         const autoStartProjects = projects.filter(p => p.autoStart);
         if (autoStartProjects.length > 0) {
           for (const project of autoStartProjects) {
-            try {
-              // Notify frontend that this project is starting (for loading state)
-              if (mainWindow && !mainWindow.isDestroyed()) {
-                mainWindow.webContents.send('project:autoStarting', {
-                  projectId: project.id,
-                  projectName: project.name
-                });
-              }
+            managers.project.autoStartingProjects?.add(project.id);
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('project:autoStarting', {
+                projectId: project.id,
+                projectName: project.name
+              });
+            }
+          }
 
+          for (const project of autoStartProjects) {
+            try {
               await managers.project.startProject(project.id);
 
+              managers.project.autoStartingProjects?.delete(project.id);
               // Notify frontend that project started successfully
               if (mainWindow && !mainWindow.isDestroyed()) {
                 mainWindow.webContents.send('project:autoStarted', {
@@ -504,6 +516,7 @@ async function startup() {
                 });
               }
             } catch (err) {
+              managers.project.autoStartingProjects?.delete(project.id);
               managers.log?.systemError(`Failed to auto-start project ${project.name}`, { error: err.message });
               // Notify frontend about failure
               if (mainWindow && !mainWindow.isDestroyed()) {
@@ -518,6 +531,19 @@ async function startup() {
         }
       } catch (err) {
         managers.log?.systemError('Error auto-starting projects', { error: err.message });
+      } finally {
+        // Ensure no project stays stuck in the starting state if startup errored early
+        if (managers.project.autoStartingProjects?.size > 0) {
+          for (const projectId of Array.from(managers.project.autoStartingProjects)) {
+            managers.project.autoStartingProjects.delete(projectId);
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('project:autoStarted', {
+                projectId,
+                success: false,
+              });
+            }
+          }
+        }
       }
     });
   } catch (error) {

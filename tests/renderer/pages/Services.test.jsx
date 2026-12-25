@@ -98,15 +98,21 @@ describe('Services', () => {
         expect(headings.length).toBeGreaterThan(0);
     });
 
-    it('stops running projects in bulk before stopping standalone services', async () => {
+    it('stops running projects in bulk and also stops all running services including warm-restart ones', async () => {
         mockDevbox.binaries.getStatus.mockResolvedValueOnce({
             mailpit: { installed: true },
+            mysql: { '8.4': { installed: true } },
+        });
+        mockDevbox.binaries.getServiceConfig.mockResolvedValueOnce({
+            versions: { mysql: ['8.4'] },
+            defaultPorts: { mysql: 3306 },
+            portOffsets: {},
         });
         mockAppContext.projects = [{
             id: 'proj-1',
             isRunning: true,
             webServer: 'nginx',
-            services: { mysql: true },
+            services: { mysql: true, mysqlVersion: '8.4' },
         }];
         mockAppContext.services = {
             nginx: { status: 'running', version: '1.28' },
@@ -126,9 +132,10 @@ describe('Services', () => {
 
         await waitFor(() => {
             expect(mockDevbox.projects.stopAll).toHaveBeenCalledTimes(1);
+            expect(mockDevbox.services.stop).toHaveBeenCalledWith('mysql', '8.4');
+            expect(mockDevbox.services.stop).toHaveBeenCalledWith('mailpit', null);
         });
         expect(mockDevbox.services.stopAll).not.toHaveBeenCalled();
-        expect(mockDevbox.services.stop).toHaveBeenCalledWith('mailpit', null);
     });
 
     it('marks database versions used by running projects as running', async () => {
