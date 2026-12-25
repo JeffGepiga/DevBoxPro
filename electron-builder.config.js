@@ -1,3 +1,8 @@
+const fs = require('fs');
+const path = require('path');
+
+const localElectronDist = path.resolve(__dirname, 'node_modules/electron/dist');
+
 /**
  * @type {import('electron-builder').Configuration}
  * @see https://www.electron.build/configuration/configuration
@@ -7,9 +12,9 @@ module.exports = {
   productName: 'DevBox Pro',
   copyright: 'Copyright © 2024 DevBox Pro',
   asar: true,
-  // Use the Electron binary already downloaded by `npm install` (node_modules/electron/dist)
-  // This avoids re-downloading 138MB from GitHub during every build.
-  electronDist: './node_modules/electron/dist',
+  // Reuse the local Electron binary when present (avoids re-downloading 138MB locally),
+  // but fall back to electron-builder's automatic download in CI when node_modules/electron/dist isn't populated.
+  ...(fs.existsSync(localElectronDist) ? { electronDist: './node_modules/electron/dist' } : {}),
   directories: {
     output: 'dist',
     buildResources: 'resources',
