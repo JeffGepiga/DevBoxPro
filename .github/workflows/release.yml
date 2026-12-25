@@ -31,7 +31,7 @@ jobs:
         run: npm ci
 
       - name: Build Windows installer and portable exe
-        run: npm run build:win -- --publish never
+        run: npm run build:win
 
       - name: Extract release notes from RELEASE.md
         if: startsWith(github.ref, 'refs/tags/v')
