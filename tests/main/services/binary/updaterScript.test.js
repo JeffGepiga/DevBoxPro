@@ -8,6 +8,8 @@ const {
   updatePhp,
   updateNodejs,
   updateMariaDb,
+  updateGo,
+  updateRust,
 } = require('../../../../scripts/update-binaries');
 
 describe('scripts/update-binaries', () => {
@@ -135,6 +137,90 @@ describe('scripts/update-binaries', () => {
       expect(changes[0].to).toBe('mariadb-11.4.13-winx64.zip');
       expect(mockConfig.mariadb.downloads['11.4'].win.filename).toBe('mariadb-11.4.13-winx64.zip');
       expect(mockConfig.mariadb.downloads['11.4'].linux.filename).toBe('mariadb-11.4.13-linux-systemd-x86_64.tar.gz');
+    });
+  });
+
+  describe('updateGo', () => {
+    beforeEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('updates Go downloads across platforms when a newer patch release is available', async () => {
+      const mockConfig = {
+        go: {
+          downloads: {
+            '1.27': {
+              win: { url: 'https://go.dev/dl/go1.27.0.windows-amd64.zip', filename: 'go1.27.0.windows-amd64.zip' },
+              mac: { url: 'https://go.dev/dl/go1.27.0.darwin-arm64.tar.gz', filename: 'go1.27.0.darwin-arm64.tar.gz' },
+              linux: { url: 'https://go.dev/dl/go1.27.0.linux-amd64.tar.gz', filename: 'go1.27.0.linux-amd64.tar.gz' },
+            },
+          },
+        },
+      };
+
+      const mockGoReleases = [
+        {
+          version: 'go1.27.6',
+          stable: true,
+          files: [
+            { filename: 'go1.27.6.windows-amd64.zip', os: 'windows', arch: 'amd64', kind: 'archive' },
+            { filename: 'go1.27.6.darwin-arm64.tar.gz', os: 'darwin', arch: 'arm64', kind: 'archive' },
+            { filename: 'go1.27.6.linux-amd64.tar.gz', os: 'linux', arch: 'amd64', kind: 'archive' },
+          ],
+        },
+      ];
+
+      vi.spyOn(global, 'fetch').mockImplementation(async (url) => {
+        if (typeof url === 'string' && url.includes('go.dev/dl/?mode=json')) {
+          return { ok: true, json: async () => mockGoReleases };
+        }
+        return { status: 200, ok: true };
+      });
+
+      const changes = [];
+      await updateGo(mockConfig, changes);
+
+      expect(changes.length).toBe(3);
+      expect(mockConfig.go.downloads['1.27'].win.filename).toBe('go1.27.6.windows-amd64.zip');
+      expect(mockConfig.go.downloads['1.27'].mac.filename).toBe('go1.27.6.darwin-arm64.tar.gz');
+      expect(mockConfig.go.downloads['1.27'].linux.filename).toBe('go1.27.6.linux-amd64.tar.gz');
+    });
+  });
+
+  describe('updateRust', () => {
+    beforeEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('updates Rust downloads when channel-rust-stable publishes a newer patch on a configured branch', async () => {
+      const mockConfig = {
+        rust: {
+          downloads: {
+            '1.101': {
+              win: { url: 'https://static.rust-lang.org/dist/rust-1.101.0-x86_64-pc-windows-gnu.tar.gz', filename: 'rust-1.101.0-x86_64-pc-windows-gnu.tar.gz' },
+              mac: { url: 'https://static.rust-lang.org/dist/rust-1.101.0-aarch64-apple-darwin.tar.gz', filename: 'rust-1.101.0-aarch64-apple-darwin.tar.gz' },
+              linux: { url: 'https://static.rust-lang.org/dist/rust-1.101.0-x86_64-unknown-linux-gnu.tar.gz', filename: 'rust-1.101.0-x86_64-unknown-linux-gnu.tar.gz' },
+            },
+          },
+        },
+      };
+
+      const mockToml = `[pkg.rust]\nversion = "1.101.1 (abcdef123 2026-12-26)"\n`;
+
+      vi.spyOn(global, 'fetch').mockImplementation(async (url) => {
+        if (typeof url === 'string' && url.includes('channel-rust-stable.toml')) {
+          return { ok: true, text: async () => mockToml };
+        }
+        return { status: 200, ok: true };
+      });
+
+      const changes = [];
+      await updateRust(mockConfig, changes);
+
+      expect(changes.length).toBe(3);
+      expect(mockConfig.rust.downloads['1.101'].win.filename).toBe('rust-1.101.1-x86_64-pc-windows-gnu.tar.gz');
+      expect(mockConfig.rust.downloads['1.101'].mac.filename).toBe('rust-1.101.1-aarch64-apple-darwin.tar.gz');
+      expect(mockConfig.rust.downloads['1.101'].linux.filename).toBe('rust-1.101.1-x86_64-unknown-linux-gnu.tar.gz');
     });
   });
 });

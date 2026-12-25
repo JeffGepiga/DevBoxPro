@@ -150,7 +150,8 @@ module.exports = {
     }
 
     const platform = this.getPlatform();
-    const phpDir = path.join(this.resourcePath, 'php', project.phpVersion, platform);
+    const phpVersion = project.phpVersion || '8.3';
+    const phpDir = path.join(this.resourcePath, 'php', phpVersion, platform);
     const phpPath = path.join(phpDir, process.platform === 'win32' ? 'php.exe' : 'php');
     const nodeVersion = project.services?.nodejsVersion || '20';
     const nodeDir = path.join(this.resourcePath, 'nodejs', nodeVersion, platform);
@@ -178,10 +179,22 @@ module.exports = {
       process.platform === 'win32' ? '' : 'python3'
     ).replace(/[\\/]$/, '');
     const pythonScriptsDir = process.platform === 'win32' ? path.join(pythonDir, 'Scripts') : path.join(pythonDir, 'bin');
+    const goVersion = project.services?.goVersion || '1.27';
+    const goRoot = path.join(this.resourcePath, 'go', goVersion, platform);
+    const goBinDir = path.join(goRoot, 'bin');
+    const goPath = path.join(goBinDir, process.platform === 'win32' ? 'go.exe' : 'go');
+    const gofmtPath = path.join(goBinDir, process.platform === 'win32' ? 'gofmt.exe' : 'gofmt');
+    const rustVersion = project.services?.rustVersion || '1.101';
+    const rustRoot = path.join(this.resourcePath, 'rust', rustVersion, platform);
+    const rustBinDir = path.join(rustRoot, 'bin');
+    const cargoHome = path.join(rustRoot, 'cargo-home');
+    const rustcPath = path.join(rustBinDir, process.platform === 'win32' ? 'rustc.exe' : 'rustc');
+    const cargoPath = path.join(rustBinDir, process.platform === 'win32' ? 'cargo.exe' : 'cargo');
     const composerPhar = path.join(this.resourcePath, 'composer', 'composer.phar');
 
     const envBase = this.getEffectiveProcessEnvironment(project, config, {
       ...process.env,
+      NO_COLOR: '1',
       ...project.environment,
       ...config.environment,
       PYTHONUNBUFFERED: '1',
@@ -259,6 +272,22 @@ module.exports = {
       command = pythonPath;
       args = ['-m', 'pip', ...tokens.slice(1)];
       env = this.prependPath(envBase, [pythonDir, pythonScriptsDir]);
+    } else if (firstToken === 'go' || firstToken === 'gofmt') {
+      const targetExe = firstToken === 'gofmt' ? gofmtPath : goPath;
+      if (!await fs.pathExists(targetExe)) {
+        throw new Error(`Go ${goVersion} is not installed for this project`);
+      }
+      command = targetExe;
+      args = tokens.slice(1);
+      env = this.prependPath({ ...envBase, GOROOT: goRoot }, [goBinDir]);
+    } else if (firstToken === 'rustc' || firstToken === 'cargo') {
+      const targetExe = firstToken === 'cargo' ? cargoPath : rustcPath;
+      if (!await fs.pathExists(targetExe)) {
+        throw new Error(`Rust ${rustVersion} is not installed for this project`);
+      }
+      command = targetExe;
+      args = tokens.slice(1);
+      env = this.prependPath({ ...envBase, CARGO_HOME: cargoHome }, [rustBinDir, path.join(cargoHome, 'bin')]);
     }
 
     return { command, args, env };

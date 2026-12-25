@@ -222,4 +222,58 @@ describe('binary/installed', () => {
     expect(installed.cloudflared).toBe(true);
     expect(installed.zrok).toBe(true);
   });
+
+  it('detects installed Go and Rust versions and rejects Rust when cargo is missing', async () => {
+    const ctx = makeContext({
+      versionMeta: {
+        ...makeContext().versionMeta,
+        go: ['1.27', '1.26'],
+        rust: ['1.101', '1.100'],
+      },
+    });
+
+    vi.spyOn(fs, 'readdir').mockResolvedValue([]);
+    vi.spyOn(fs, 'pathExists').mockImplementation(async (targetPath) => {
+      const normalized = targetPath.replace(/\\/g, '/');
+      return normalized.endsWith('/go/1.27/win/bin/go.exe')
+        || normalized.endsWith('/rust/1.101/win/bin/rustc.exe')
+        || normalized.endsWith('/rust/1.101/win/bin/cargo.exe')
+        || normalized.endsWith('/rust/1.100/win/bin/rustc.exe');
+    });
+
+    const installed = await ctx.getInstalledBinaries();
+
+    expect(installed.go['1.27']).toBe(true);
+    expect(installed.go['1.26']).toBe(false);
+    expect(installed.rust['1.101']).toBe(true);
+    expect(installed.rust['1.100']).toBe(false);
+  });
+
+  it('detects custom Rust versions only when both rustc and cargo exist', async () => {
+    const ctx = makeContext({
+      versionMeta: {
+        ...makeContext().versionMeta,
+        rust: ['1.101'],
+      },
+    });
+
+    vi.spyOn(fs, 'readdir').mockImplementation(async (targetPath) => {
+      const normalized = String(targetPath).replace(/\\/g, '/');
+      if (normalized === '/resources/rust') return ['1.102-custom', '1.98-broken'];
+      return [];
+    });
+
+    vi.spyOn(fs, 'pathExists').mockImplementation(async (targetPath) => {
+      const normalized = targetPath.replace(/\\/g, '/');
+      return normalized === '/resources/rust'
+        || normalized.endsWith('/rust/1.102-custom/win/bin/rustc.exe')
+        || normalized.endsWith('/rust/1.102-custom/win/bin/cargo.exe')
+        || normalized.endsWith('/rust/1.98-broken/win/bin/rustc.exe');
+    });
+
+    const installed = await ctx.getInstalledBinaries();
+
+    expect(installed.rust['1.102-custom']).toBe(true);
+    expect(installed.rust['1.98-broken']).toBeUndefined();
+  });
 });

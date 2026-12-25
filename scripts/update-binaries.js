@@ -540,6 +540,108 @@ async function updateRedisWindows(config, changes) {
   }
 }
 
+/**
+ * 8. Go Updater
+ * Source: https://go.dev/dl/?mode=json&include=all
+ */
+async function updateGo(config, changes) {
+  try {
+    console.log('Checking Go releases from go.dev...');
+    const releases = await fetchJson('https://go.dev/dl/?mode=json&include=all');
+    if (!Array.isArray(releases)) return;
+
+    const goConfig = config.go?.downloads;
+    if (!goConfig) return;
+
+    for (const [branch, currentData] of Object.entries(goConfig)) {
+      const release = releases.find(
+        (r) => r.stable && typeof r.version === 'string' && r.version.startsWith(`go${branch}.`)
+      );
+      if (!release || !Array.isArray(release.files)) continue;
+
+      const platformSpecs = [
+        { key: 'win', os: 'windows', arch: 'amd64' },
+        { key: 'mac', os: 'darwin', arch: 'arm64' },
+        { key: 'linux', os: 'linux', arch: 'amd64' },
+      ];
+
+      for (const spec of platformSpecs) {
+        if (!currentData[spec.key]) continue;
+        const file = release.files.find(
+          (f) => f.os === spec.os && f.arch === spec.arch && f.kind === 'archive'
+        );
+        if (!file?.filename) continue;
+
+        const newUrl = `https://go.dev/dl/${file.filename}`;
+        if (currentData[spec.key].url !== newUrl) {
+          if (await verifyUrl(newUrl)) {
+            changes.push({
+              service: 'go',
+              version: branch,
+              platform: spec.key,
+              from: currentData[spec.key].filename,
+              to: file.filename,
+            });
+            currentData[spec.key].url = newUrl;
+            currentData[spec.key].filename = file.filename;
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn(`[Go] Update check failed: ${err.message}`);
+  }
+}
+
+/**
+ * 9. Rust Updater
+ * Source: https://static.rust-lang.org/dist/channel-rust-stable.toml
+ */
+async function updateRust(config, changes) {
+  try {
+    console.log('Checking Rust releases from static.rust-lang.org...');
+    const rustConfig = config.rust?.downloads;
+    if (!rustConfig) return;
+
+    const manifest = await fetchText('https://static.rust-lang.org/dist/channel-rust-stable.toml');
+    const versionMatch = manifest.match(/\[pkg\.rust\][\s\S]*?version\s*=\s*"(\d+\.\d+\.\d+)/);
+    const latestFullVersion = versionMatch ? versionMatch[1] : null;
+    const latestBranch = latestFullVersion ? latestFullVersion.split('.').slice(0, 2).join('.') : null;
+
+    const targetMap = {
+      win: 'x86_64-pc-windows-gnu',
+      mac: 'aarch64-apple-darwin',
+      linux: 'x86_64-unknown-linux-gnu',
+    };
+
+    for (const [branch, currentData] of Object.entries(rustConfig)) {
+      if (branch !== latestBranch || !latestFullVersion) continue;
+
+      for (const [platformKey, target] of Object.entries(targetMap)) {
+        if (!currentData[platformKey]) continue;
+        const newFilename = `rust-${latestFullVersion}-${target}.tar.gz`;
+        const newUrl = `https://static.rust-lang.org/dist/${newFilename}`;
+
+        if (currentData[platformKey].url !== newUrl) {
+          if (await verifyUrl(newUrl)) {
+            changes.push({
+              service: 'rust',
+              version: branch,
+              platform: platformKey,
+              from: currentData[platformKey].filename,
+              to: newFilename,
+            });
+            currentData[platformKey].url = newUrl;
+            currentData[platformKey].filename = newFilename;
+          }
+        }
+      }
+    }
+  } catch (err) {
+    console.warn(`[Rust] Update check failed: ${err.message}`);
+  }
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // MAIN EXECUTION
 // ─────────────────────────────────────────────────────────────────────────────
@@ -569,6 +671,8 @@ async function main() {
     { name: 'nginx', fn: updateNginx },
     { name: 'mariadb', fn: updateMariaDb },
     { name: 'python', fn: updatePython },
+    { name: 'go', fn: updateGo },
+    { name: 'rust', fn: updateRust },
     { name: 'redis', fn: updateRedisWindows },
     { name: 'tools', fn: updateGitHubTools },
   ];
@@ -623,6 +727,8 @@ module.exports = {
   updateNginx,
   updateMariaDb,
   updatePython,
+  updateGo,
+  updateRust,
   updateGitHubTools,
   updateRedisWindows,
 };

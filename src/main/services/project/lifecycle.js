@@ -5,6 +5,17 @@ const { isPortAvailable, findAvailablePort } = require('../../utils/PortUtils');
 const { isProductionMode } = require('../../../shared/deploymentMode');
 
 const SERVICE_STOP_GRACE_PERIOD_MS = 15000;
+const PROXY_PROJECT_TYPES = ['nodejs', 'python', 'go', 'rust'];
+
+function isProxyProjectType(type) {
+  return PROXY_PROJECT_TYPES.includes(type);
+}
+
+function getProxyBackendPort(project) {
+  if (project?.type === 'nodejs') return project.nodePort || project.appPort || 3000;
+  if (project?.type === 'python') return project.appPort || 8000;
+  return project?.appPort || 8080;
+}
 
 function spawnHidden(command, args, options = {}) {
   if (process.platform === 'win32') {
@@ -72,17 +83,20 @@ module.exports = {
 
     try {
       const webServer = project.webServer || 'nginx';
-      const webServerVersion = this.getEffectiveWebServerVersion(project, webServer);
-      const webServerPorts = this.managers.service?.getServicePorts(webServer, webServerVersion);
+      const isDirectServer = webServer === 'none';
+      const webServerVersion = isDirectServer ? null : this.getEffectiveWebServerVersion(project, webServer);
+      const webServerPorts = isDirectServer ? null : this.managers.service?.getServicePorts(webServer, webServerVersion);
       const httpPort = webServerPorts?.httpPort || 80;
       const httpsPort = webServerPorts?.sslPort || 443;
 
-      const isHttpAvailable = await isPortAvailable(httpPort);
-      const isHttpsAvailable = await isPortAvailable(httpsPort);
-      const isWebServerRunning = this.managers.service?.serviceStatus?.get(webServer)?.status === 'running';
+      if (!isDirectServer) {
+        const isHttpAvailable = await isPortAvailable(httpPort);
+        const isHttpsAvailable = await isPortAvailable(httpsPort);
+        const isWebServerRunning = this.managers.service?.serviceStatus?.get(webServer)?.status === 'running';
 
-      if ((!isHttpAvailable || !isHttpsAvailable) && !isWebServerRunning) {
-        this.managers.log?.project(id, `Port ${httpPort} or ${httpsPort} is in use by another program. The web server will automatically use an alternate port.`);
+        if ((!isHttpAvailable || !isHttpsAvailable) && !isWebServerRunning) {
+          this.managers.log?.project(id, `Port ${httpPort} or ${httpsPort} is in use by another program. The web server will automatically use an alternate port.`);
+        }
       }
 
       const missingBinaries = await this.validateProjectBinaries(project);
@@ -92,15 +106,18 @@ module.exports = {
         throw new Error(missingErrorMsg);
       }
 
-      const phpFpmPort = project.type !== 'nodejs' ? this.getPhpFpmPort(project) : 0;
-      const nodeBackendPort = project.nodePort || 3000;
+      const isProxyProject = isProxyProjectType(project.type);
+      const phpFpmPort = !isProxyProject ? this.getPhpFpmPort(project) : 0;
+      const appBackendPort = getProxyBackendPort(project);
       const targetVersion = webServerVersion;
-      const webServerAlreadyRunning = this.managers.service?.isVersionRunning(webServer, webServerVersion);
+      const webServerAlreadyRunning = isDirectServer
+        ? true
+        : this.managers.service?.isVersionRunning(webServer, webServerVersion);
 
-      if (webServerAlreadyRunning) {
+      if (!isDirectServer && webServerAlreadyRunning) {
         if (webServer === 'nginx') {
-          if (project.type === 'nodejs') {
-            await this.createProxyNginxVhost(project, nodeBackendPort, targetVersion);
+          if (isProxyProject) {
+            await this.createProxyNginxVhost(project, appBackendPort, targetVersion);
           } else {
             await this.createNginxVhost(project, phpFpmPort || undefined, targetVersion);
           }
@@ -111,8 +128,8 @@ module.exports = {
             this.managers.log?.systemWarn('Could not reload/restart nginx', { error: error.message });
           }
         } else if (webServer === 'apache') {
-          const vhostResult = project.type === 'nodejs'
-            ? await this.createProxyApacheVhost(project, nodeBackendPort, targetVersion)
+          const vhostResult = isProxyProject
+            ? await this.createProxyApacheVhost(project, appBackendPort, targetVersion)
             : await this.createApacheVhost(project, targetVersion);
           await this.regenerateAllApacheVhosts(id, webServerVersion);
           await this.ensureApacheListenConfig(project, vhostResult, targetVersion);
@@ -142,20 +159,20 @@ module.exports = {
         throw new Error(errorMsg);
       }
 
-      if (!webServerAlreadyRunning) {
+      if (!isDirectServer && !webServerAlreadyRunning) {
         const actualPorts = this.managers.service?.getServicePorts(webServer, webServerVersion);
         this.managers.log?.project(id, `Web server started on ports HTTP=${actualPorts?.httpPort}, HTTPS=${actualPorts?.sslPort}. Creating vhost config.`);
 
         if (webServer === 'nginx') {
-          if (project.type === 'nodejs') {
-            await this.createProxyNginxVhost(project, nodeBackendPort, targetVersion);
+          if (isProxyProject) {
+            await this.createProxyNginxVhost(project, appBackendPort, targetVersion);
           } else {
             await this.createNginxVhost(project, phpFpmPort || undefined, targetVersion);
           }
           await this.regenerateAllNginxVhosts(id, webServerVersion);
         } else if (webServer === 'apache') {
-          if (project.type === 'nodejs') {
-            await this.createProxyApacheVhost(project, nodeBackendPort, targetVersion);
+          if (isProxyProject) {
+            await this.createProxyApacheVhost(project, appBackendPort, targetVersion);
           } else {
             await this.createApacheVhost(project, targetVersion);
           }
@@ -195,7 +212,7 @@ module.exports = {
         } catch (reloadError) {
           this.managers.log?.systemWarn(`${webServer} reload failed after vhost creation`, { error: reloadError.message });
         }
-      } else {
+      } else if (!isDirectServer) {
         const currentPorts = this.managers.service?.getServicePorts(webServer, webServerVersion);
         const currentHttpPort = currentPorts?.httpPort || 80;
         if (currentHttpPort !== httpPort) {
@@ -208,7 +225,7 @@ module.exports = {
       let phpCgiProcess = null;
       let actualPhpFpmPort = phpFpmPort;
 
-      if (webServer === 'nginx' && project.type !== 'nodejs') {
+      if (webServer === 'nginx' && !isProxyProject) {
         const phpCgiResult = await this.startPhpCgi(project, phpFpmPort);
         phpCgiProcess = phpCgiResult.process;
         actualPhpFpmPort = phpCgiResult.port;
@@ -264,7 +281,9 @@ module.exports = {
         }
       }
 
-      await this.updateHostsFile(project);
+      if (!isDirectServer) {
+        await this.updateHostsFile(project);
+      }
 
       const projects = this.configStore.get('projects', []);
       const index = projects.findIndex((entry) => entry.id === id);
@@ -274,8 +293,8 @@ module.exports = {
       }
 
       this.managers.log?.project(id, `Project ${project.name} started successfully`);
-      if (project.type === 'nodejs') {
-        this.managers.log?.project(id, `Node.js app proxied via port ${project.nodePort || 3000}`);
+      if (isProxyProject) {
+        this.managers.log?.project(id, `${project.type} app proxied via port ${appBackendPort}`);
       } else if (actualPhpFpmPort) {
         this.managers.log?.project(id, `PHP-CGI running on port ${actualPhpFpmPort}`);
       }
@@ -314,46 +333,70 @@ module.exports = {
     const resourcePath = this.getResourcesPath();
     const platform = process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
 
-    const phpVersion = project.phpVersion || '8.3';
-    const phpExe = platform === 'win' ? 'php.exe' : 'php';
-    const phpCgiExe = platform === 'win' ? 'php-cgi.exe' : 'php-cgi';
-    const phpPath = path.join(resourcePath, 'php', phpVersion, platform);
-    const phpExists = await fs.pathExists(path.join(phpPath, phpExe));
-    const phpCgiExists = await fs.pathExists(path.join(phpPath, phpCgiExe));
-    if (!phpExists || !phpCgiExists) {
-      missing.push(`PHP ${phpVersion}`);
+    if (!isProxyProjectType(project.type)) {
+      const phpVersion = project.phpVersion || '8.3';
+      const phpExe = platform === 'win' ? 'php.exe' : 'php';
+      const phpCgiExe = platform === 'win' ? 'php-cgi.exe' : 'php-cgi';
+      const phpPath = path.join(resourcePath, 'php', phpVersion, platform);
+      const phpExists = await fs.pathExists(path.join(phpPath, phpExe));
+      const phpCgiExists = await fs.pathExists(path.join(phpPath, phpCgiExe));
+      if (!phpExists || !phpCgiExists) {
+        missing.push(`PHP ${phpVersion}`);
+      }
+    } else if (project.type === 'python') {
+      const pythonVersion = project.services?.pythonVersion || '3.13';
+      const pyExe = platform === 'win' ? 'python.exe' : path.join('bin', 'python3');
+      if (!await fs.pathExists(path.join(resourcePath, 'python', pythonVersion, platform, pyExe))) {
+        missing.push(`Python ${pythonVersion}`);
+      }
+    } else if (project.type === 'go') {
+      const goVersion = project.services?.goVersion || '1.27';
+      const goExe = platform === 'win' ? 'go.exe' : 'go';
+      if (!await fs.pathExists(path.join(resourcePath, 'go', goVersion, platform, 'bin', goExe))) {
+        missing.push(`Go ${goVersion}`);
+      }
+    } else if (project.type === 'rust') {
+      const rustVersion = project.services?.rustVersion || '1.101';
+      const rustcExe = platform === 'win' ? 'rustc.exe' : 'rustc';
+      const cargoExe = platform === 'win' ? 'cargo.exe' : 'cargo';
+      const rustBinDir = path.join(resourcePath, 'rust', rustVersion, platform, 'bin');
+      if (!await fs.pathExists(path.join(rustBinDir, rustcExe)) || !await fs.pathExists(path.join(rustBinDir, cargoExe))) {
+        missing.push(`Rust ${rustVersion}`);
+      }
     }
 
     const webServer = project.webServer || 'nginx';
-    const webServerVersion = this.getEffectiveWebServerVersion(project, webServer);
-    const webServerPath = path.join(resourcePath, webServer, webServerVersion, platform);
+    if (webServer !== 'none') {
+      const webServerVersion = this.getEffectiveWebServerVersion(project, webServer);
+      const webServerPath = path.join(resourcePath, webServer, webServerVersion, platform);
 
-    if (!await fs.pathExists(webServerPath)) {
-      const webServerDir = path.join(resourcePath, webServer);
-      let availableVersion = null;
+      if (!await fs.pathExists(webServerPath)) {
+        const webServerDir = path.join(resourcePath, webServer);
+        let availableVersion = null;
 
-      if (await fs.pathExists(webServerDir)) {
-        const versions = await fs.readdir(webServerDir);
-        for (const version of versions) {
-          const versionPath = path.join(webServerDir, version, platform);
-          if (await fs.pathExists(versionPath)) {
-            availableVersion = version;
-            break;
+        if (await fs.pathExists(webServerDir)) {
+          const versions = await fs.readdir(webServerDir);
+          for (const version of versions) {
+            const versionPath = path.join(webServerDir, version, platform);
+            if (await fs.pathExists(versionPath)) {
+              availableVersion = version;
+              break;
+            }
           }
         }
-      }
 
-      if (availableVersion) {
-        const projects = this.configStore.get('projects', []);
-        const index = projects.findIndex((entry) => entry.id === project.id);
-        if (index !== -1) {
-          projects[index].webServerVersion = availableVersion;
-          this.configStore.set('projects', projects);
-          project.webServerVersion = availableVersion;
-          this.managers.log?.systemInfo(`Auto-updated ${project.name} web server version from ${webServerVersion} to ${availableVersion}`);
+        if (availableVersion) {
+          const projects = this.configStore.get('projects', []);
+          const index = projects.findIndex((entry) => entry.id === project.id);
+          if (index !== -1) {
+            projects[index].webServerVersion = availableVersion;
+            this.configStore.set('projects', projects);
+            project.webServerVersion = availableVersion;
+            this.managers.log?.systemInfo(`Auto-updated ${project.name} web server version from ${webServerVersion} to ${availableVersion}`);
+          }
+        } else {
+          missing.push(`${webServer === 'nginx' ? 'Nginx' : 'Apache'} ${webServerVersion}`);
         }
-      } else {
-        missing.push(`${webServer === 'nginx' ? 'Nginx' : 'Apache'} ${webServerVersion}`);
       }
     }
 

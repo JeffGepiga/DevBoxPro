@@ -62,6 +62,20 @@ const NodeJsIcon = ({ className }) => (
   </svg>
 );
 
+const PythonIcon = ({ className }) => (
+  <span className={clsx(className, 'inline-flex items-center justify-center font-bold text-base leading-none')}>🐍</span>
+);
+
+const GoIcon = ({ className }) => (
+  <span className={clsx(className, 'inline-flex items-center justify-center font-extrabold text-sm leading-none tracking-tight')}>Go</span>
+);
+
+const RustIcon = ({ className }) => (
+  <span className={clsx(className, 'inline-flex items-center justify-center font-bold text-base leading-none')}>🦀</span>
+);
+
+const PROXY_PROJECT_TYPES = ['nodejs', 'python', 'go', 'rust'];
+
 const PROJECT_TYPES = [
   {
     id: 'laravel',
@@ -96,6 +110,30 @@ const PROJECT_TYPES = [
     features: ['Express', 'Next.js', 'Fastify'],
   },
   {
+    id: 'python',
+    name: 'Python',
+    description: 'Python web application (Django, FastAPI, Flask)',
+    icon: PythonIcon,
+    iconColor: 'text-amber-500',
+    features: ['Django', 'FastAPI', 'Flask'],
+  },
+  {
+    id: 'go',
+    name: 'Go',
+    description: 'Compiled Go backend & HTTP services',
+    icon: GoIcon,
+    iconColor: 'text-cyan-600',
+    features: ['net/http', 'Gin', 'Fiber', 'Echo'],
+  },
+  {
+    id: 'rust',
+    name: 'Rust',
+    description: 'Memory-safe Rust web servers with Cargo',
+    icon: RustIcon,
+    iconColor: 'text-orange-600',
+    features: ['Axum', 'Actix Web', 'Cargo'],
+  },
+  {
     id: 'custom',
     name: 'Custom PHP',
     description: 'Any PHP application or framework',
@@ -127,7 +165,7 @@ function CreateProject() {
   const [defaultProjectsPath, setDefaultProjectsPath] = useState('');
   const [pathManuallySet, setPathManuallySet] = useState(false);
   const [serviceConfig, setServiceConfig] = useState({
-    versions: { php: [], mysql: [], mariadb: [], redis: [], nginx: [], apache: [], nodejs: [], postgresql: [], mongodb: [], python: [], memcached: [] },
+    versions: { php: [], mysql: [], mariadb: [], redis: [], nginx: [], apache: [], nodejs: [], postgresql: [], mongodb: [], python: [], go: [], rust: [], memcached: [] },
     portOffsets: {},
     defaultPorts: {},
   });
@@ -143,6 +181,8 @@ function CreateProject() {
     postgresql: [],
     mongodb: [],
     python: [],
+    go: [],
+    rust: [],
     memcached: [],
     minio: false,
     git: false, // Track Git availability
@@ -170,10 +210,21 @@ function CreateProject() {
       mongodbVersion: '8.0',
       python: false,
       pythonVersion: '3.13',
+      go: false,
+      goVersion: '1.27',
+      rust: false,
+      rustVersion: '1.101',
       memcached: false,
       memcachedVersion: '1.6',
       minio: false,
     },
+    appPort: 8000,
+    pythonFramework: 'django',
+    pythonStartCommand: 'python manage.py runserver 127.0.0.1:8000',
+    goFramework: 'nethttp',
+    goStartCommand: 'go run .',
+    rustFramework: 'std',
+    rustStartCommand: 'cargo run',
     domain: '',
     ssl: true,
     webServer: 'nginx', // 'nginx' or 'apache'
@@ -367,6 +418,16 @@ function CreateProject() {
             .filter(([_, info]) => info.installed)
             .map(([version]) => version);
 
+          // Go versions
+          const goVersions = Object.entries(status.go || {})
+            .filter(([_, info]) => info.installed)
+            .map(([version]) => version);
+
+          // Rust versions
+          const rustVersions = Object.entries(status.rust || {})
+            .filter(([_, info]) => info.installed)
+            .map(([version]) => version);
+
           // Memcached versions
           const memcachedVersions = Object.entries(status.memcached || {})
             .filter(([_, info]) => info.installed)
@@ -400,6 +461,8 @@ function CreateProject() {
             postgresql: postgresqlVersions,
             mongodb: mongodbVersions,
             python: pythonVersions,
+            go: goVersions,
+            rust: rustVersions,
             memcached: memcachedVersions,
             minio: minioInstalled,
           });
@@ -415,8 +478,34 @@ function CreateProject() {
           if (nodejsVersions.length > 0 && !nodejsVersions.includes(formData.services.nodejsVersion)) {
             updates.services = { ...(updates.services || formData.services), nodejsVersion: nodejsVersions[0] };
           }
+          if (pythonVersions.length > 0 && !pythonVersions.includes(formData.services.pythonVersion)) {
+            updates.services = { ...(updates.services || formData.services), pythonVersion: pythonVersions[0] };
+          }
+          if (goVersions.length > 0 && !goVersions.includes(formData.services.goVersion)) {
+            updates.services = { ...(updates.services || formData.services), goVersion: goVersions[0] };
+          }
+          if (rustVersions.length > 0 && !rustVersions.includes(formData.services.rustVersion)) {
+            updates.services = { ...(updates.services || formData.services), rustVersion: rustVersions[0] };
+          }
           if (nginxVersions.length > 0 && !nginxVersions.includes(formData.webServerVersion) && formData.webServer === 'nginx') {
             updates.webServerVersion = nginxVersions[0];
+          } else if (nginxVersions.length === 0 && apacheVersions.length > 0 && formData.webServer === 'nginx') {
+            updates.webServer = 'apache';
+            updates.webServerVersion = apacheVersions[0];
+          } else if (nginxVersions.length === 0 && apacheVersions.length === 0 && (nodejsVersions.length > 0 || pythonVersions.length > 0 || goVersions.length > 0 || rustVersions.length > 0)) {
+            updates.webServer = 'none';
+            updates.ssl = false;
+          }
+          if (phpVersions.length === 0) {
+            if (pythonVersions.length > 0) {
+              updates.type = 'python';
+            } else if (goVersions.length > 0) {
+              updates.type = 'go';
+            } else if (rustVersions.length > 0) {
+              updates.type = 'rust';
+            } else if (nodejsVersions.length > 0) {
+              updates.type = 'nodejs';
+            }
           }
           if (Object.keys(updates).length > 0) {
             updateFormData(updates);
@@ -488,11 +577,31 @@ function CreateProject() {
 
   // Check if required binaries are available
   const hasRequiredBinaries = () => {
-    if (formData.type === 'nodejs') {
-      // Node.js projects only need Node.js binary (and a web server to proxy)
-      return binariesStatus.nodejs.length > 0 && (binariesStatus.nginx.length > 0 || binariesStatus.apache.length > 0);
+    const hasWebServer = (binariesStatus.nginx?.length > 0) || (binariesStatus.apache?.length > 0);
+    const hasAnyProxyRuntime = (binariesStatus.nodejs?.length > 0)
+      || (binariesStatus.python?.length > 0)
+      || (binariesStatus.go?.length > 0)
+      || (binariesStatus.rust?.length > 0);
+
+    // On Step 0 (Project Type), allow the wizard to render if PHP+webServer OR any standalone runtime is installed
+    if (currentStep === 0) {
+      return ((binariesStatus.php?.length > 0) && hasWebServer) || hasAnyProxyRuntime;
     }
-    return binariesStatus.php.length > 0 && (binariesStatus.nginx.length > 0 || binariesStatus.apache.length > 0);
+
+    // Proxy/standalone runtimes can run directly on localhost:<port> even without Nginx/Apache
+    if (formData.type === 'nodejs') {
+      return binariesStatus.nodejs?.length > 0;
+    }
+    if (formData.type === 'python') {
+      return binariesStatus.python?.length > 0;
+    }
+    if (formData.type === 'go') {
+      return binariesStatus.go?.length > 0;
+    }
+    if (formData.type === 'rust') {
+      return binariesStatus.rust?.length > 0;
+    }
+    return (binariesStatus.php?.length > 0) && hasWebServer;
   };
 
   const updateFormData = (updates) => {
@@ -524,15 +633,26 @@ function CreateProject() {
       case 0:
         return !!formData.type;
       case 1:
-        // For Node.js projects, we don't require PHP but do require a project name and path
         if (formData.type === 'nodejs') {
-          return !!formData.name && !!formData.path && binariesStatus.nodejs.length > 0 && hasCloneConfig;
+          return !!formData.name && !!formData.path && (binariesStatus.nodejs?.length > 0) && hasCloneConfig;
+        }
+        if (formData.type === 'python') {
+          return !!formData.name && !!formData.path && (binariesStatus.python?.length > 0) && hasCloneConfig;
+        }
+        if (formData.type === 'go') {
+          return !!formData.name && !!formData.path && (binariesStatus.go?.length > 0) && hasCloneConfig;
+        }
+        if (formData.type === 'rust') {
+          return !!formData.name && !!formData.path && (binariesStatus.rust?.length > 0) && hasCloneConfig;
         }
         // Require name, path, and at least one PHP version installed
-        return !!formData.name && !!formData.path && binariesStatus.php.length > 0 && hasCloneConfig;
+        return !!formData.name && !!formData.path && (binariesStatus.php?.length > 0) && hasCloneConfig;
       case 2:
         return true;
       case 3:
+        if (PROXY_PROJECT_TYPES.includes(formData.type) && formData.webServer === 'none') {
+          return true;
+        }
         // Require at least one web server installed
         return (binariesStatus.nginx && binariesStatus.nginx.length > 0) ||
           (binariesStatus.apache && binariesStatus.apache.length > 0);
@@ -575,9 +695,9 @@ function CreateProject() {
 
     setIsCreating(true);
 
-    // Reset and show installation progress if installing fresh OR cloning from repository OR nodejs project
+    // Reset and show installation progress if installing fresh OR cloning from repository OR runtime project
     const shouldShowProgress =
-      (formData.installFresh && (formData.type === 'laravel' || formData.type === 'wordpress' || formData.type === 'symfony')) ||
+      (formData.installFresh && (formData.type === 'laravel' || formData.type === 'wordpress' || formData.type === 'symfony' || formData.type === 'python' || formData.type === 'go' || formData.type === 'rust')) ||
       (formData.projectSource === 'clone' && formData.repositoryUrl) ||
       formData.type === 'nodejs';
 
@@ -699,6 +819,33 @@ function CreateProject() {
                   <>
                     {binariesStatus.nodejs.length === 0 && (
                       <li><strong>Node.js</strong> — At least one Node.js version is required</li>
+                    )}
+                    {binariesStatus.nginx.length === 0 && binariesStatus.apache.length === 0 && (
+                      <li><strong>Web Server</strong> — Nginx or Apache is required to proxy requests</li>
+                    )}
+                  </>
+                ) : formData.type === 'python' ? (
+                  <>
+                    {(binariesStatus.python || []).length === 0 && (
+                      <li><strong>Python</strong> — At least one Python version is required</li>
+                    )}
+                    {binariesStatus.nginx.length === 0 && binariesStatus.apache.length === 0 && (
+                      <li><strong>Web Server</strong> — Nginx or Apache is required to proxy requests</li>
+                    )}
+                  </>
+                ) : formData.type === 'go' ? (
+                  <>
+                    {(binariesStatus.go || []).length === 0 && (
+                      <li><strong>Go</strong> — At least one Go version is required</li>
+                    )}
+                    {binariesStatus.nginx.length === 0 && binariesStatus.apache.length === 0 && (
+                      <li><strong>Web Server</strong> — Nginx or Apache is required to proxy requests</li>
+                    )}
+                  </>
+                ) : formData.type === 'rust' ? (
+                  <>
+                    {(binariesStatus.rust || []).length === 0 && (
+                      <li><strong>Rust</strong> — At least one Rust toolchain version is required</li>
                     )}
                     {binariesStatus.nginx.length === 0 && binariesStatus.apache.length === 0 && (
                       <li><strong>Web Server</strong> — Nginx or Apache is required to proxy requests</li>
@@ -954,7 +1101,12 @@ function StepProjectType({ formData, updateFormData, onImportProject }) {
           return (
             <button
               key={type.id}
-              onClick={() => updateFormData({ type: type.id, projectSource: 'new' })}
+              onClick={() => updateFormData({
+                type: type.id,
+                projectSource: 'new',
+                ...(type.id === 'python' ? { appPort: 8000 } : {}),
+                ...(type.id === 'go' || type.id === 'rust' ? { appPort: 8080 } : {}),
+              })}
               className={clsx(
                 'flex items-start gap-3 p-4 rounded-xl border-2 text-left transition-all',
                 isSelected
@@ -1458,7 +1610,7 @@ function StepDetails({
         </div>
 
         {/* PHP Version - only for PHP-based projects */}
-        {formData.type !== 'nodejs' && (
+        {!PROXY_PROJECT_TYPES.includes(formData.type) && (
           <div>
             <label className="label">PHP Version</label>
             {hasNoPhpInstalled ? (
@@ -1494,147 +1646,385 @@ function StepDetails({
 
         {/* Node.js-specific fields */}
         {formData.type === 'nodejs' && (
-          <div className="space-y-4 p-4 bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 rounded-xl">
-            <h4 className="text-sm font-semibold text-green-800 dark:text-green-200 flex items-center gap-2">
-              <svg viewBox="0 0 448 512" className="w-4 h-4" fill="currentColor"><path d="M224 508c-6.7 0-13.5-1.8-19.4-5.2l-61.7-36.5c-9.2-5.2-4.7-7-1.7-8 12.3-4.3 14.8-5.2 27.9-12.7 1.4-.8 3.2-.5 4.6.4l47.4 28.1c1.7 1 4.1 1 5.7 0l184.7-106.6c1.7-1 2.8-3 2.8-5V149.3c0-2.1-1.1-4-2.9-5.1L226.8 37.7c-1.7-1-4-1-5.7 0L36.6 144.3c-1.8 1-2.9 3-2.9 5.1v213.1c0 2 1.1 4 2.9 4.9l50.6 29.2c27.5 13.7 44.3-2.4 44.3-18.7V167.5c0-3 2.4-5.3 5.4-5.3h23.4c2.9 0 5.4 2.3 5.4 5.3V378c0 36.6-20 57.6-54.7 57.6-10.7 0-19.1 0-42.5-11.6l-48.4-27.9C8.1 389.2.7 376.3.7 362.4V149.3c0-13.8 7.4-26.8 19.4-33.7L204.6 8.9c11.7-6.6 27.2-6.6 38.8 0l184.7 106.7c12 6.9 19.4 19.8 19.4 33.7v213.1c0 13.8-7.4 26.7-19.4 33.7L243.4 502.8c-5.9 3.4-12.6 5.2-19.4 5.2zm149.1-210.1c0-39.9-27-50.5-83.7-58-57.4-7.6-63.2-11.5-63.2-24.9 0-11.1 4.9-25.9 47.4-25.9 37.9 0 51.9 8.2 57.7 33.8.5 2.4 2.7 4.2 5.2 4.2h24c1.5 0 2.9-.6 3.9-1.7s1.5-2.6 1.4-4.1c-3.7-44.1-33-64.6-92.2-64.6-52.7 0-84.1 22.2-84.1 59.5 0 40.4 31.3 51.6 81.8 56.6 60.5 5.9 65.2 14.8 65.2 26.7 0 20.6-16.6 29.4-55.5 29.4-48.9 0-59.6-12.3-63.2-36.6-.4-2.6-2.6-4.5-5.3-4.5h-23.9c-3 0-5.3 2.4-5.3 5.3 0 31.1 16.9 68.2 97.8 68.2 58.4-.1 92-23.2 92-63.4z" /></svg>
-              Node.js Configuration
-            </h4>
-
-            {/* Framework selector */}
-            <div>
-              <label className="label text-green-700 dark:text-green-300">Framework (Optional)</label>
-              <select
-                value={formData.nodeFramework}
-                onChange={(e) => {
-                  const framework = e.target.value;
-                  const defaultCommands = {
-                    '': 'npm start',
-                    express: 'node index.js',
-                    fastify: 'node index.js',
-                    nestjs: 'npm run start:dev',
-                    nextjs: 'npm run dev',
-                    nuxtjs: 'npm run dev',
-                    koa: 'node index.js',
-                    hapi: 'node index.js',
-                    adonisjs: 'node ace serve --watch',
-                    remix: 'npm run dev',
-                    sveltekit: 'npm run dev',
-                    strapi: 'npm run develop',
-                    elysia: 'bun run dev',
-                  };
-                  const defaultPorts = {
-                    '': 3000,
-                    express: 3000,
-                    fastify: 3000,
-                    nestjs: 3000,
-                    nextjs: 3000,
-                    nuxtjs: 3000,
-                    koa: 3000,
-                    hapi: 3000,
-                    adonisjs: 3333,
-                    remix: 3000,
-                    sveltekit: 5173,
-                    strapi: 1337,
-                    elysia: 3000,
-                  };
-                  updateFormData({
-                    nodeFramework: framework,
-                    nodeStartCommand: defaultCommands[framework] || 'npm start',
-                    nodePort: defaultPorts[framework] || 3000,
-                  });
-                }}
-                className="input w-full max-w-xs"
-              >
-                <option value="">None (vanilla Node.js)</option>
-                <optgroup label="Backend Frameworks">
-                  <option value="express">Express</option>
-                  <option value="fastify">Fastify</option>
-                  <option value="nestjs">NestJS</option>
-                  <option value="koa">Koa</option>
-                  <option value="hapi">Hapi</option>
-                  <option value="adonisjs">AdonisJS</option>
-                  <option value="elysia">Elysia (Bun)</option>
-                </optgroup>
-                <optgroup label="Full-Stack Frameworks">
-                  <option value="nextjs">Next.js</option>
-                  <option value="nuxtjs">Nuxt.js</option>
-                  <option value="remix">Remix</option>
-                  <option value="sveltekit">SvelteKit</option>
-                </optgroup>
-                <optgroup label="Headless CMS">
-                  <option value="strapi">Strapi</option>
-                </optgroup>
-              </select>
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Select a framework to pre-configure start command and port. Leave empty for a plain Node.js project.
-              </p>
+          <div className="p-5 bg-green-50/60 dark:bg-green-900/15 border border-green-200 dark:border-green-800/70 rounded-xl space-y-5">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-green-200/80 dark:border-green-800/60">
+              <span className="w-7 h-7 rounded-lg bg-green-100 dark:bg-green-900/40 text-green-700 dark:text-green-300 inline-flex items-center justify-center shrink-0">
+                <svg viewBox="0 0 448 512" className="w-4 h-4" fill="currentColor"><path d="M224 508c-6.7 0-13.5-1.8-19.4-5.2l-61.7-36.5c-9.2-5.2-4.7-7-1.7-8 12.3-4.3 14.8-5.2 27.9-12.7 1.4-.8 3.2-.5 4.6.4l47.4 28.1c1.7 1 4.1 1 5.7 0l184.7-106.6c1.7-1 2.8-3 2.8-5V149.3c0-2.1-1.1-4-2.9-5.1L226.8 37.7c-1.7-1-4-1-5.7 0L36.6 144.3c-1.8 1-2.9 3-2.9 5.1v213.1c0 2 1.1 4 2.9 4.9l50.6 29.2c27.5 13.7 44.3-2.4 44.3-18.7V167.5c0-3 2.4-5.3 5.4-5.3h23.4c2.9 0 5.4 2.3 5.4 5.3V378c0 36.6-20 57.6-54.7 57.6-10.7 0-19.1 0-42.5-11.6l-48.4-27.9C8.1 389.2.7 376.3.7 362.4V149.3c0-13.8 7.4-26.8 19.4-33.7L204.6 8.9c11.7-6.6 27.2-6.6 38.8 0l184.7 106.7c12 6.9 19.4 19.8 19.4 33.7v213.1c0 13.8-7.4 26.7-19.4 33.7L243.4 502.8c-5.9 3.4-12.6 5.2-19.4 5.2zm149.1-210.1c0-39.9-27-50.5-83.7-58-57.4-7.6-63.2-11.5-63.2-24.9 0-11.1 4.9-25.9 47.4-25.9 37.9 0 51.9 8.2 57.7 33.8.5 2.4 2.7 4.2 5.2 4.2h24c1.5 0 2.9-.6 3.9-1.7s1.5-2.6 1.4-4.1c-3.7-44.1-33-64.6-92.2-64.6-52.7 0-84.1 22.2-84.1 59.5 0 40.4 31.3 51.6 81.8 56.6 60.5 5.9 65.2 14.8 65.2 26.7 0 20.6-16.6 29.4-55.5 29.4-48.9 0-59.6-12.3-63.2-36.6-.4-2.6-2.6-4.5-5.3-4.5h-23.9c-3 0-5.3 2.4-5.3 5.3 0 31.1 16.9 68.2 97.8 68.2 58.4-.1 92-23.2 92-63.4z" /></svg>
+              </span>
+              <div>
+                <h4 className="text-sm font-semibold text-green-900 dark:text-green-100 leading-tight">Node.js Configuration</h4>
+                <p className="text-xs text-green-700/80 dark:text-green-300/80">Choose framework, runtime version, internal port, and start command</p>
+              </div>
             </div>
 
-            {/* Node.js Version selector */}
-            <div>
-              <label className="label text-green-700 dark:text-green-300">Node.js Version</label>
-              {(binariesStatus.nodejs || []).length === 0 ? (
-                <div className="p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
-                  <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300">
-                    <AlertTriangle className="w-4 h-4" />
-                    <span className="text-sm font-medium">No Node.js versions installed</span>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="label text-green-800 dark:text-green-200">Framework <span className="font-normal opacity-70">(Optional)</span></label>
+                <select
+                  value={formData.nodeFramework}
+                  onChange={(e) => {
+                    const framework = e.target.value;
+                    const defaultCommands = {
+                      '': 'npm start',
+                      express: 'node index.js',
+                      fastify: 'node index.js',
+                      nestjs: 'npm run start:dev',
+                      nextjs: 'npm run dev',
+                      nuxtjs: 'npm run dev',
+                      koa: 'node index.js',
+                      hapi: 'node index.js',
+                      adonisjs: 'node ace serve --watch',
+                      remix: 'npm run dev',
+                      sveltekit: 'npm run dev',
+                      strapi: 'npm run develop',
+                      elysia: 'bun run dev',
+                    };
+                    const defaultPorts = {
+                      '': 3000,
+                      express: 3000,
+                      fastify: 3000,
+                      nestjs: 3000,
+                      nextjs: 3000,
+                      nuxtjs: 3000,
+                      koa: 3000,
+                      hapi: 3000,
+                      adonisjs: 3333,
+                      remix: 3000,
+                      sveltekit: 5173,
+                      strapi: 1337,
+                      elysia: 3000,
+                    };
+                    updateFormData({
+                      nodeFramework: framework,
+                      nodeStartCommand: defaultCommands[framework] || 'npm start',
+                      nodePort: defaultPorts[framework] || 3000,
+                    });
+                  }}
+                  className="input w-full"
+                >
+                  <option value="">None (vanilla Node.js)</option>
+                  <optgroup label="Backend Frameworks">
+                    <option value="express">Express</option>
+                    <option value="fastify">Fastify</option>
+                    <option value="nestjs">NestJS</option>
+                    <option value="koa">Koa</option>
+                    <option value="hapi">Hapi</option>
+                    <option value="adonisjs">AdonisJS</option>
+                    <option value="elysia">Elysia (Bun)</option>
+                  </optgroup>
+                  <optgroup label="Full-Stack Frameworks">
+                    <option value="nextjs">Next.js</option>
+                    <option value="nuxtjs">Nuxt.js</option>
+                    <option value="remix">Remix</option>
+                    <option value="sveltekit">SvelteKit</option>
+                  </optgroup>
+                  <optgroup label="Headless CMS">
+                    <option value="strapi">Strapi</option>
+                  </optgroup>
+                </select>
+              </div>
+
+              <div>
+                <label className="label text-green-800 dark:text-green-200">Node.js Version</label>
+                {(binariesStatus.nodejs || []).length === 0 ? (
+                  <div className="px-3 py-2 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg text-xs text-amber-700 dark:text-amber-300 flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    No Node.js versions installed
                   </div>
-                  <p className="text-sm text-amber-600 dark:text-amber-400 mt-1">
-                    Please install at least one Node.js version from the Binary Manager.
-                  </p>
-                </div>
-              ) : (
-                <div className="grid grid-cols-6 gap-2">
-                  {(binariesStatus.nodejs || []).map((version) => (
+                ) : (
+                  <div className="flex flex-wrap gap-2">
+                    {(binariesStatus.nodejs || []).map((version) => (
+                      <button
+                        key={version}
+                        type="button"
+                        onClick={() => updateFormData({ services: { ...formData.services, nodejsVersion: version, nodejs: true } })}
+                        className={clsx(
+                          'px-3.5 py-2 rounded-lg border-2 font-medium transition-all text-sm',
+                          formData.services.nodejsVersion === version
+                            ? 'border-green-500 bg-green-100 dark:bg-green-900/40 text-green-800 dark:text-green-200 shadow-2xs'
+                            : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600'
+                        )}
+                      >
+                        v{version}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="label text-green-800 dark:text-green-200">Application Port</label>
+                <input
+                  id="nodejs-port"
+                  type="number"
+                  min="1024"
+                  max="65535"
+                  value={formData.nodePort}
+                  onChange={(e) => updateFormData({ nodePort: parseInt(e.target.value, 10) || 3000 })}
+                  className="input w-full font-mono"
+                  placeholder="3000"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="label text-green-800 dark:text-green-200">Start Command</label>
+                <input
+                  id="nodejs-start-command"
+                  type="text"
+                  value={formData.nodeStartCommand}
+                  onChange={(e) => updateFormData({ nodeStartCommand: e.target.value })}
+                  className="input w-full font-mono"
+                  placeholder="npm start"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Python-specific fields */}
+        {formData.type === 'python' && (
+          <div className="p-5 bg-amber-50/60 dark:bg-amber-900/15 border border-amber-200 dark:border-amber-800/70 rounded-xl space-y-5">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-amber-200/80 dark:border-amber-800/60">
+              <span className="w-7 h-7 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300 inline-flex items-center justify-center text-sm shrink-0">🐍</span>
+              <div>
+                <h4 className="text-sm font-semibold text-amber-900 dark:text-amber-100 leading-tight">Python Configuration</h4>
+                <p className="text-xs text-amber-700/80 dark:text-amber-300/80">Choose framework, Python version, internal port, and start command</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="label text-amber-800 dark:text-amber-200">Framework</label>
+                <select
+                  value={formData.pythonFramework}
+                  onChange={(e) => {
+                    const framework = e.target.value;
+                    const port = formData.appPort || 8000;
+                    const defaultCommands = {
+                      django: `python manage.py runserver 127.0.0.1:${port}`,
+                      fastapi: `python -m uvicorn main:app --host 127.0.0.1 --port ${port} --reload`,
+                      flask: 'python app.py',
+                      '': 'python server.py',
+                    };
+                    updateFormData({
+                      pythonFramework: framework,
+                      pythonStartCommand: defaultCommands[framework] || 'python server.py',
+                    });
+                  }}
+                  className="input w-full"
+                >
+                  <option value="django">Django (Full-Stack Web Framework)</option>
+                  <option value="fastapi">FastAPI (Modern Async API)</option>
+                  <option value="flask">Flask (Lightweight Microframework)</option>
+                  <option value="">None (Vanilla Python HTTP)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="label text-amber-800 dark:text-amber-200">Python Version</label>
+                <div className="flex flex-wrap gap-2">
+                  {(binariesStatus.python || []).map((version) => (
                     <button
                       key={version}
-                      onClick={() => updateFormData({ services: { ...formData.services, nodejsVersion: version, nodejs: true } })}
+                      type="button"
+                      onClick={() => updateFormData({ services: { ...formData.services, pythonVersion: version, python: true } })}
                       className={clsx(
-                        'py-3 px-4 rounded-lg border-2 font-medium transition-all text-sm',
-                        formData.services.nodejsVersion === version
-                          ? 'border-green-500 bg-green-100 dark:bg-green-900/30 text-green-700 dark:text-green-300'
-                          : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
+                        'px-3.5 py-2 rounded-lg border-2 font-medium transition-all text-sm',
+                        formData.services.pythonVersion === version
+                          ? 'border-amber-500 bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-100 shadow-2xs'
+                          : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600'
                       )}
                     >
                       v{version}
                     </button>
                   ))}
                 </div>
-              )}
+              </div>
             </div>
 
-            {/* App Port */}
-            <div>
-              <label className="label text-green-700 dark:text-green-300">Application Port</label>
-              <input
-                id="nodejs-port"
-                type="number"
-                min="1024"
-                max="65535"
-                value={formData.nodePort}
-                onChange={(e) => updateFormData({ nodePort: parseInt(e.target.value, 10) || 3000 })}
-                className="input w-40"
-                placeholder="3000"
-              />
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Internal port your Node.js server listens on. Nginx will proxy requests to this port.
-              </p>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="label text-amber-800 dark:text-amber-200">Application Port</label>
+                <input
+                  id="python-port"
+                  type="number"
+                  min="1024"
+                  max="65535"
+                  value={formData.appPort || 8000}
+                  onChange={(e) => updateFormData({ appPort: parseInt(e.target.value, 10) || 8000 })}
+                  className="input w-full font-mono"
+                  placeholder="8000"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="label text-amber-800 dark:text-amber-200">Start Command</label>
+                <input
+                  id="python-start-command"
+                  type="text"
+                  value={formData.pythonStartCommand}
+                  onChange={(e) => updateFormData({ pythonStartCommand: e.target.value })}
+                  className="input w-full font-mono"
+                  placeholder="python manage.py runserver 127.0.0.1:8000"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Go-specific fields */}
+        {formData.type === 'go' && (
+          <div className="p-5 bg-cyan-50/60 dark:bg-cyan-900/15 border border-cyan-200 dark:border-cyan-800/70 rounded-xl space-y-5">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-cyan-200/80 dark:border-cyan-800/60">
+              <span className="w-7 h-7 rounded-lg bg-cyan-100 dark:bg-cyan-900/40 text-cyan-800 dark:text-cyan-200 inline-flex items-center justify-center text-xs font-extrabold tracking-tight shrink-0">Go</span>
+              <div>
+                <h4 className="text-sm font-semibold text-cyan-900 dark:text-cyan-100 leading-tight">Go Configuration</h4>
+                <p className="text-xs text-cyan-700/80 dark:text-cyan-300/80">Choose framework, Go toolchain version, internal port, and start command</p>
+              </div>
             </div>
 
-            {/* Start Command */}
-            <div>
-              <label className="label text-green-700 dark:text-green-300">Start Command</label>
-              <input
-                id="nodejs-start-command"
-                type="text"
-                value={formData.nodeStartCommand}
-                onChange={(e) => updateFormData({ nodeStartCommand: e.target.value })}
-                className="input font-mono"
-                placeholder="npm start"
-              />
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Command used to start your application (e.g., <code>npm start</code>, <code>npm run dev</code>, <code>node server.js</code>).
-              </p>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="label text-cyan-800 dark:text-cyan-200">Framework</label>
+                <select
+                  value={formData.goFramework}
+                  onChange={(e) => updateFormData({ goFramework: e.target.value, appPort: formData.appPort || 8080 })}
+                  className="input w-full"
+                >
+                  <option value="nethttp">Standard net/http (Zero dependencies)</option>
+                  <option value="gin">Gin</option>
+                  <option value="fiber">Fiber</option>
+                  <option value="echo">Echo</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="label text-cyan-800 dark:text-cyan-200">Go Version</label>
+                <div className="flex flex-wrap gap-2">
+                  {(binariesStatus.go || []).map((version) => (
+                    <button
+                      key={version}
+                      type="button"
+                      onClick={() => updateFormData({ services: { ...formData.services, goVersion: version, go: true } })}
+                      className={clsx(
+                        'px-3.5 py-2 rounded-lg border-2 font-medium transition-all text-sm',
+                        formData.services.goVersion === version
+                          ? 'border-cyan-500 bg-cyan-100 dark:bg-cyan-900/40 text-cyan-900 dark:text-cyan-100 shadow-2xs'
+                          : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600'
+                      )}
+                    >
+                      v{version}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="label text-cyan-800 dark:text-cyan-200">Application Port</label>
+                <input
+                  id="go-port"
+                  type="number"
+                  min="1024"
+                  max="65535"
+                  value={formData.appPort || 8080}
+                  onChange={(e) => updateFormData({ appPort: parseInt(e.target.value, 10) || 8080 })}
+                  className="input w-full font-mono"
+                  placeholder="8080"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="label text-cyan-800 dark:text-cyan-200">Start Command</label>
+                <input
+                  id="go-start-command"
+                  type="text"
+                  value={formData.goStartCommand}
+                  onChange={(e) => updateFormData({ goStartCommand: e.target.value })}
+                  className="input w-full font-mono"
+                  placeholder="go run ."
+                />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Rust-specific fields */}
+        {formData.type === 'rust' && (
+          <div className="p-5 bg-orange-50/60 dark:bg-orange-900/15 border border-orange-200 dark:border-orange-800/70 rounded-xl space-y-5">
+            <div className="flex items-center gap-2.5 pb-3 border-b border-orange-200/80 dark:border-orange-800/60">
+              <span className="w-7 h-7 rounded-lg bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300 inline-flex items-center justify-center text-sm shrink-0">🦀</span>
+              <div>
+                <h4 className="text-sm font-semibold text-orange-900 dark:text-orange-100 leading-tight">Rust Configuration</h4>
+                <p className="text-xs text-orange-700/80 dark:text-orange-300/80">Choose framework, Rust toolchain version, internal port, and start command</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="label text-orange-800 dark:text-orange-200">Framework</label>
+                <select
+                  value={formData.rustFramework}
+                  onChange={(e) => updateFormData({ rustFramework: e.target.value, appPort: formData.appPort || 8080 })}
+                  className="input w-full"
+                >
+                  <option value="std">Standard (Zero-dependency TcpListener)</option>
+                  <option value="axum">Axum + Tokio</option>
+                  <option value="actix">Actix Web</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="label text-orange-800 dark:text-orange-200">Rust Toolchain Version</label>
+                <div className="flex flex-wrap gap-2">
+                  {(binariesStatus.rust || []).map((version) => (
+                    <button
+                      key={version}
+                      type="button"
+                      onClick={() => updateFormData({ services: { ...formData.services, rustVersion: version, rust: true } })}
+                      className={clsx(
+                        'px-3.5 py-2 rounded-lg border-2 font-medium transition-all text-sm',
+                        formData.services.rustVersion === version
+                          ? 'border-orange-500 bg-orange-100 dark:bg-orange-900/40 text-orange-900 dark:text-orange-100 shadow-2xs'
+                          : 'border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 hover:border-gray-300 dark:hover:border-gray-600'
+                      )}
+                    >
+                      v{version}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <label className="label text-orange-800 dark:text-orange-200">Application Port</label>
+                <input
+                  id="rust-port"
+                  type="number"
+                  min="1024"
+                  max="65535"
+                  value={formData.appPort || 8080}
+                  onChange={(e) => updateFormData({ appPort: parseInt(e.target.value, 10) || 8080 })}
+                  className="input w-full font-mono"
+                  placeholder="8080"
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <label className="label text-orange-800 dark:text-orange-200">Start Command</label>
+                <input
+                  id="rust-start-command"
+                  type="text"
+                  value={formData.rustStartCommand}
+                  onChange={(e) => updateFormData({ rustStartCommand: e.target.value })}
+                  className="input w-full font-mono"
+                  placeholder="cargo run"
+                />
+              </div>
             </div>
           </div>
         )}
@@ -1755,6 +2145,20 @@ function StepServices({ formData, updateFormData, binariesStatus }) {
       versions: binariesStatus?.python || [],
     },
     {
+      id: 'go',
+      name: 'Go',
+      description: 'Go toolchain for CLI & backend services',
+      icon: 'Go',
+      versions: binariesStatus?.go || [],
+    },
+    {
+      id: 'rust',
+      name: 'Rust',
+      description: 'Rust & Cargo toolchain for native builds',
+      icon: '🦀',
+      versions: binariesStatus?.rust || [],
+    },
+    {
       id: 'memcached',
       name: 'Memcached',
       description: 'Distributed memory caching system',
@@ -1789,8 +2193,11 @@ function StepServices({ formData, updateFormData, binariesStatus }) {
   const services = allServices.filter(service => {
     // Queue worker is always available for Laravel projects
     if (service.id === 'queue') return true;
-    // Hide Node.js from services when project type IS nodejs (already configured in Details step)
+    // Hide runtime from companion services when it is already the primary project type
     if (service.id === 'nodejs' && formData.type === 'nodejs') return false;
+    if (service.id === 'python' && formData.type === 'python') return false;
+    if (service.id === 'go' && formData.type === 'go') return false;
+    if (service.id === 'rust' && formData.type === 'rust') return false;
     // Show service if any versions installed
     return service.versions && service.versions.length > 0;
   });
@@ -1980,6 +2387,9 @@ function StepDomain({ formData, updateFormData, binariesStatus, serviceConfig, d
   // Check if web servers are installed
   const nginxInstalled = binariesStatus.nginx && binariesStatus.nginx.length > 0;
   const apacheInstalled = binariesStatus.apache && binariesStatus.apache.length > 0;
+  const supportsDirectServer = PROXY_PROJECT_TYPES.includes(formData.type);
+  const directPort = formData.type === 'nodejs' ? (formData.nodePort || 3000) : (formData.appPort || (formData.type === 'python' ? 8000 : 8080));
+  const isDirectServer = supportsDirectServer && formData.webServer === 'none';
 
   return (
     <div>
@@ -1994,7 +2404,7 @@ function StepDomain({ formData, updateFormData, binariesStatus, serviceConfig, d
         {/* Web Server Selection */}
         <div>
           <label className="label">Web Server</label>
-          <div className="grid grid-cols-2 gap-4">
+          <div className={clsx('grid gap-4', supportsDirectServer ? 'grid-cols-3' : 'grid-cols-2')}>
             <button
               onClick={() => nginxInstalled && updateFormData({
                 webServer: 'nginx',
@@ -2066,6 +2476,38 @@ function StepDomain({ formData, updateFormData, binariesStatus, serviceConfig, d
                 </div>
               ) : null}
             </button>
+
+            {supportsDirectServer && (
+              <button
+                onClick={() => updateFormData({
+                  webServer: 'none',
+                  webServerVersion: null,
+                  ssl: false,
+                })}
+                className={clsx(
+                  'p-4 rounded-xl border-2 text-left transition-all',
+                  isDirectServer
+                    ? 'border-primary-500 bg-primary-50 dark:bg-primary-900/20'
+                    : 'border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600'
+                )}
+              >
+                <div className="flex items-center gap-3">
+                  <Zap className="w-6 h-6 text-blue-500" />
+                  <div>
+                    <h3 className="font-semibold text-gray-900 dark:text-white">None (Direct)</h3>
+                    <p className="text-sm text-gray-500 dark:text-gray-400">
+                      Run directly on localhost:{directPort}
+                    </p>
+                  </div>
+                </div>
+                {isDirectServer && (
+                  <div className="mt-2 flex items-center gap-1 text-primary-600 dark:text-primary-400 text-sm">
+                    <Check className="w-4 h-4" />
+                    Selected
+                  </div>
+                )}
+              </button>
+            )}
           </div>
 
           {/* Version selector for selected web server */}
@@ -2114,7 +2556,7 @@ function StepDomain({ formData, updateFormData, binariesStatus, serviceConfig, d
           )}
 
           {/* Warning if no web servers installed */}
-          {!nginxInstalled && !apacheInstalled && (
+          {!nginxInstalled && !apacheInstalled && !supportsDirectServer && (
             <div className="mt-3 p-3 bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 rounded-lg">
               <div className="flex items-center gap-2 text-amber-700 dark:text-amber-300 text-sm">
                 <AlertTriangle className="w-4 h-4" />
@@ -2122,8 +2564,25 @@ function StepDomain({ formData, updateFormData, binariesStatus, serviceConfig, d
               </div>
             </div>
           )}
+
+          {supportsDirectServer && !isDirectServer && (
+            <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+              {formData.webServer === 'nginx' ? 'Nginx' : 'Apache'} will serve your <code className="px-1 bg-gray-100 dark:bg-gray-800 rounded">.{defaultTld}</code> domain on standard port <strong>80 / 443</strong> and reverse-proxy requests internally to <code className="px-1 bg-gray-100 dark:bg-gray-800 rounded">127.0.0.1:{directPort}</code>.
+            </p>
+          )}
         </div>
 
+        {isDirectServer ? (
+          <div className="p-4 bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-xl">
+            <h4 className="text-sm font-semibold text-blue-900 dark:text-blue-100 mb-1">
+              Direct Localhost Mode
+            </h4>
+            <p className="text-sm text-blue-700 dark:text-blue-300">
+              Your project will run directly on <code className="px-1.5 py-0.5 bg-blue-100 dark:bg-blue-800 rounded font-mono">http://localhost:{directPort}</code> without Nginx, Apache, SSL certificates, or Windows <code className="px-1 bg-blue-100 dark:bg-blue-800 rounded">hosts</code> file changes.
+            </p>
+          </div>
+        ) : (
+          <>
         {/* Domain Input */}
         <div>
           <label className="label">Local Domain</label>
@@ -2191,6 +2650,8 @@ function StepDomain({ formData, updateFormData, binariesStatus, serviceConfig, d
             }
           </p>
         </div>
+          </>
+        )}
 
         {/* Deployment Mode */}
         <div>
@@ -2312,6 +2773,29 @@ function StepReview({ formData }) {
                 </p>
               </div>
             </>
+          ) : formData.type === 'python' || formData.type === 'go' || formData.type === 'rust' ? (
+            <>
+              <div>
+                <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">
+                  {formData.type === 'python' ? 'Python Version' : formData.type === 'go' ? 'Go Version' : 'Rust Version'}
+                </h3>
+                <p className="text-lg font-semibold text-gray-900 dark:text-white">
+                  v{formData.type === 'python'
+                    ? (formData.services.pythonVersion || '3.13')
+                    : formData.type === 'go'
+                      ? (formData.services.goVersion || '1.27')
+                      : (formData.services.rustVersion || '1.101')}
+                </p>
+              </div>
+              <div>
+                <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">
+                  App Port
+                </h3>
+                <p className="text-lg font-semibold text-gray-900 dark:text-white font-mono">
+                  {formData.appPort || (formData.type === 'python' ? 8000 : 8080)}
+                </p>
+              </div>
+            </>
           ) : (
             <div>
               <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">
@@ -2324,11 +2808,17 @@ function StepReview({ formData }) {
           )}
           <div>
             <h3 className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-1">
-              Domain
+              {formData.webServer === 'none' ? 'URL' : 'Domain'}
             </h3>
             <p className="text-lg font-semibold text-gray-900 dark:text-white">
-              {formData.domain || 'Auto-assigned'}
-              {formData.ssl && ' (SSL)'}
+              {formData.webServer === 'none'
+                ? `http://localhost:${formData.type === 'nodejs' ? (formData.nodePort || 3000) : (formData.appPort || (formData.type === 'python' ? 8000 : 8080))}`
+                : (
+                  <>
+                    {formData.domain || 'Auto-assigned'}
+                    {formData.ssl && ' (SSL)'}
+                  </>
+                )}
             </p>
           </div>
           <div>
@@ -2336,7 +2826,7 @@ function StepReview({ formData }) {
               Web Server
             </h3>
             <p className="text-lg font-semibold text-gray-900 dark:text-white capitalize">
-              {formData.webServer === 'nginx' ? 'Nginx' : 'Apache'}
+              {formData.webServer === 'none' ? 'None (Direct localhost)' : formData.webServer === 'nginx' ? 'Nginx' : 'Apache'}
             </p>
           </div>
           <div>
@@ -2375,6 +2865,8 @@ function StepReview({ formData }) {
               memcached: { label: 'Memcached',  versionKey: 'memcachedVersion' },
               nodejs:    { label: 'Node.js',    versionKey: 'nodejsVersion' },
               python:    { label: 'Python',     versionKey: 'pythonVersion' },
+              go:        { label: 'Go',         versionKey: 'goVersion' },
+              rust:      { label: 'Rust',       versionKey: 'rustVersion' },
               minio:     { label: 'MinIO',      versionKey: null },
               queue:     { label: 'Queue Worker', versionKey: null },
               mailpit:   { label: 'Mailpit',    versionKey: null },

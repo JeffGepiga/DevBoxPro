@@ -523,6 +523,10 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
     return supervisor.addProcess(projectId, processConfig);
   });
 
+  ipcMain.handle('supervisor:updateProcess', async (event, projectId, originalName, processConfig) => {
+    return supervisor.updateProcess(projectId, originalName, processConfig);
+  });
+
   ipcMain.handle('supervisor:removeProcess', async (event, projectId, processName) => {
     return supervisor.removeProcess(projectId, processName);
   });
@@ -860,7 +864,7 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
         } catch (e) {
           managers.log?.systemError('Error clearing resources directory', { error: e.message });
           // If we can't delete the whole thing, try to delete subdirectories
-          const subdirs = ['php', 'mysql', 'mariadb', 'redis', 'nginx', 'apache', 'nodejs', 'mailpit', 'phpmyadmin', 'composer', 'ssl', 'cli', 'postgresql', 'python', 'mongodb', 'sqlite', 'minio', 'memcached'];
+          const subdirs = ['php', 'mysql', 'mariadb', 'redis', 'nginx', 'apache', 'nodejs', 'mailpit', 'phpmyadmin', 'composer', 'ssl', 'cli', 'postgresql', 'python', 'go', 'rust', 'mongodb', 'sqlite', 'minio', 'memcached'];
           for (const subdir of subdirs) {
             try {
               const subdirPath = path.join(resourcesPath, subdir);
@@ -1017,6 +1021,8 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
         composer: true,
         postgresql: {},
         python: {},
+        go: {},
+        rust: {},
         mongodb: {},
         sqlite: false,
         minio: false,
@@ -1097,6 +1103,8 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
       composer: { installed: installed.composer },
       postgresql: {},
       python: {},
+      go: {},
+      rust: {},
       mongodb: {},
       sqlite: { installed: !!installed.sqlite },
       minio: { installed: !!installed.minio },
@@ -1146,6 +1154,16 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
     // Transform Python versions
     for (const [version, isInstalled] of Object.entries(installed.python || {})) {
       status.python[version] = { installed: isInstalled };
+    }
+
+    // Transform Go versions
+    for (const [version, isInstalled] of Object.entries(installed.go || {})) {
+      status.go[version] = { installed: isInstalled };
+    }
+
+    // Transform Rust versions
+    for (const [version, isInstalled] of Object.entries(installed.rust || {})) {
+      status.rust[version] = { installed: isInstalled };
     }
 
     // Transform MongoDB versions
@@ -1315,6 +1333,16 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
   ipcMain.handle('binaries:downloadPython', async (event, version) => {
     if (!managers.binaryDownload) throw new Error('Binary manager not initialized');
     return managers.binaryDownload.downloadPython(version);
+  });
+
+  ipcMain.handle('binaries:downloadGo', async (event, version) => {
+    if (!managers.binaryDownload) throw new Error('Binary manager not initialized');
+    return managers.binaryDownload.downloadGo(version);
+  });
+
+  ipcMain.handle('binaries:downloadRust', async (event, version) => {
+    if (!managers.binaryDownload) throw new Error('Binary manager not initialized');
+    return managers.binaryDownload.downloadRust(version);
   });
 
   ipcMain.handle('binaries:downloadMongodb', async (event, version) => {

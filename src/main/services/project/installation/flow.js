@@ -84,6 +84,12 @@ module.exports = {
         await this.installSymfony(project, mainWindow);
       } else if (project.type === 'nodejs') {
         await this.installNodeFramework(project, mainWindow);
+      } else if (project.type === 'python') {
+        await this.installPythonFramework(project, mainWindow);
+      } else if (project.type === 'go') {
+        await this.installGoFramework(project, mainWindow);
+      } else if (project.type === 'rust') {
+        await this.installRustFramework(project, mainWindow);
       }
 
       try {

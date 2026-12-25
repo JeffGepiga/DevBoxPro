@@ -114,6 +114,30 @@ module.exports = {
         return 'wordpress';
       }
 
+      if (await fs.pathExists(path.join(projectPath, 'go.mod'))) {
+        return 'go';
+      }
+
+      if (await fs.pathExists(path.join(projectPath, 'Cargo.toml'))) {
+        return 'rust';
+      }
+
+      if (
+        await fs.pathExists(path.join(projectPath, 'manage.py'))
+        || await fs.pathExists(path.join(projectPath, 'pyproject.toml'))
+        || await fs.pathExists(path.join(projectPath, 'requirements.txt'))
+      ) {
+        return 'python';
+      }
+
+      if (await fs.pathExists(path.join(projectPath, 'package.json'))) {
+        const hasIndexPhp = await fs.pathExists(path.join(projectPath, 'index.php'))
+          || await fs.pathExists(path.join(projectPath, 'public', 'index.php'));
+        if (!hasIndexPhp) {
+          return 'nodejs';
+        }
+      }
+
       return 'custom';
     } catch (error) {
       return 'custom';

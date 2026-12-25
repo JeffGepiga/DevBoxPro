@@ -95,6 +95,28 @@ module.exports = {
       }
     }
 
+    if (project.services?.go) {
+      const goVersion = project.services.goVersion || this.getFirstInstalledGoVersion();
+      const goPath = this.getGoPath(goVersion);
+      if (goPath) {
+        const goBinDir = path.dirname(goPath);
+        env.GOROOT = path.dirname(goBinDir);
+        env.PATH = `${goBinDir}${path.delimiter}${env.PATH}`;
+      }
+    }
+
+    if (project.services?.rust) {
+      const rustVersion = project.services.rustVersion || this.getFirstInstalledRustVersion();
+      const rustcPath = this.getRustcPath(rustVersion);
+      if (rustcPath) {
+        const rustBinDir = path.dirname(rustcPath);
+        const rustRootDir = path.dirname(rustBinDir);
+        const cargoHome = path.join(rustRootDir, 'cargo-home');
+        env.CARGO_HOME = cargoHome;
+        env.PATH = `${rustBinDir}${path.delimiter}${path.join(cargoHome, 'bin')}${path.delimiter}${env.PATH}`;
+      }
+    }
+
     if (project.services?.mongodb) {
       const mongoVersion = project.services.mongodbVersion || '8.0';
       const mongoshPath = this.getMongoshPath(mongoVersion);
@@ -151,6 +173,30 @@ module.exports = {
     const binName = process.platform === 'win32' ? 'python.exe' : 'bin/python3';
     const pyPath = path.join(this.resourcesPath, 'python', version, platform, binName);
     return fs.existsSync(pyPath) ? pyPath : null;
+  },
+
+  getGoPath(version = '1.27') {
+    if (!this.resourcesPath) return null;
+    const platform = getPlatform();
+    const binName = process.platform === 'win32' ? 'go.exe' : 'go';
+    const goPath = path.join(this.resourcesPath, 'go', version, platform, 'bin', binName);
+    return fs.existsSync(goPath) ? goPath : null;
+  },
+
+  getRustcPath(version = '1.101') {
+    if (!this.resourcesPath) return null;
+    const platform = getPlatform();
+    const binName = process.platform === 'win32' ? 'rustc.exe' : 'rustc';
+    const rustcPath = path.join(this.resourcesPath, 'rust', version, platform, 'bin', binName);
+    return fs.existsSync(rustcPath) ? rustcPath : null;
+  },
+
+  getCargoPath(version = '1.101') {
+    if (!this.resourcesPath) return null;
+    const platform = getPlatform();
+    const binName = process.platform === 'win32' ? 'cargo.exe' : 'cargo';
+    const cargoPath = path.join(this.resourcesPath, 'rust', version, platform, 'bin', binName);
+    return fs.existsSync(cargoPath) ? cargoPath : null;
   },
 
   getMongoshPath(version = '8.0') {
@@ -240,6 +286,32 @@ module.exports = {
     this.configStore.delete('settings.defaultPythonVersion');
   },
 
+  getDefaultGoVersion() {
+    return this.configStore.get('settings.defaultGoVersion', null);
+  },
+
+  setDefaultGoVersion(version) {
+    if (version) {
+      this.configStore.set('settings.defaultGoVersion', version);
+      return;
+    }
+
+    this.configStore.delete('settings.defaultGoVersion');
+  },
+
+  getDefaultRustVersion() {
+    return this.configStore.get('settings.defaultRustVersion', null);
+  },
+
+  setDefaultRustVersion(version) {
+    if (version) {
+      this.configStore.set('settings.defaultRustVersion', version);
+      return;
+    }
+
+    this.configStore.delete('settings.defaultRustVersion');
+  },
+
   getDefaultMysqlType() {
     return this.getActiveMysqlInfo().dbType;
   },
@@ -289,6 +361,52 @@ module.exports = {
       return versions[0] || '3.13';
     } catch {
       return '3.13';
+    }
+  },
+
+  getFirstInstalledGoVersion() {
+    if (!this.resourcesPath) return '1.27';
+
+    const platform = getPlatform();
+    const goDir = path.join(this.resourcesPath, 'go');
+    const goExe = process.platform === 'win32' ? 'go.exe' : 'go';
+
+    try {
+      if (!fs.existsSync(goDir)) return '1.27';
+
+      const versions = fs.readdirSync(goDir)
+        .filter((version) => version !== 'downloads' && version !== 'win' && version !== 'mac' && version !== 'linux')
+        .filter((version) => fs.existsSync(path.join(goDir, version, platform, 'bin', goExe)))
+        .sort((left, right) => right.localeCompare(left, undefined, { numeric: true }));
+
+      return versions[0] || '1.27';
+    } catch {
+      return '1.27';
+    }
+  },
+
+  getFirstInstalledRustVersion() {
+    if (!this.resourcesPath) return '1.101';
+
+    const platform = getPlatform();
+    const rustDir = path.join(this.resourcesPath, 'rust');
+    const rustcExe = process.platform === 'win32' ? 'rustc.exe' : 'rustc';
+    const cargoExe = process.platform === 'win32' ? 'cargo.exe' : 'cargo';
+
+    try {
+      if (!fs.existsSync(rustDir)) return '1.101';
+
+      const versions = fs.readdirSync(rustDir)
+        .filter((version) => version !== 'downloads' && version !== 'win' && version !== 'mac' && version !== 'linux')
+        .filter((version) => (
+          fs.existsSync(path.join(rustDir, version, platform, 'bin', rustcExe))
+          && fs.existsSync(path.join(rustDir, version, platform, 'bin', cargoExe))
+        ))
+        .sort((left, right) => right.localeCompare(left, undefined, { numeric: true }));
+
+      return versions[0] || '1.101';
+    } catch {
+      return '1.101';
     }
   },
 };

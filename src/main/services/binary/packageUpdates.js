@@ -27,7 +27,7 @@ function compareSemVer(v1, v2) {
   return p1.patch - p2.patch;
 }
 
-const SUPPORTED_UPDATE_SERVICES = ['php', 'nodejs', 'python', 'mysql', 'mariadb'];
+const SUPPORTED_UPDATE_SERVICES = ['php', 'nodejs', 'python', 'go', 'rust', 'mysql', 'mariadb'];
 
 module.exports = {
   parseSemVer,
@@ -49,6 +49,12 @@ module.exports = {
     } else if (service === 'python') {
       serviceDir = path.join(this.resourcesPath, 'python', version, platform);
       exePath = path.join(serviceDir, platform === 'win' ? 'python.exe' : 'bin/python3');
+    } else if (service === 'go') {
+      serviceDir = path.join(this.resourcesPath, 'go', version, platform);
+      exePath = path.join(serviceDir, 'bin', platform === 'win' ? 'go.exe' : 'go');
+    } else if (service === 'rust') {
+      serviceDir = path.join(this.resourcesPath, 'rust', version, platform);
+      exePath = path.join(serviceDir, 'bin', platform === 'win' ? 'rustc.exe' : 'rustc');
     } else if (service === 'mysql') {
       serviceDir = path.join(this.resourcesPath, 'mysql', version, platform);
       exePath = path.join(serviceDir, 'bin', platform === 'win' ? 'mysqld.exe' : 'mysqld');
@@ -84,6 +90,10 @@ module.exports = {
         args = ['-v'];
       } else if (service === 'python') {
         args = ['-V'];
+      } else if (service === 'go') {
+        args = ['version'];
+      } else if (service === 'rust') {
+        args = ['--version'];
       } else if (service === 'mysql' || service === 'mariadb') {
         args = ['--version'];
       }
@@ -164,6 +174,18 @@ module.exports = {
       const pyPath = path.join(this.resourcesPath, 'python', version, platform);
       const exe = platform === 'win' ? 'python.exe' : 'bin/python3';
       return fs.pathExists(path.join(pyPath, exe));
+    }
+    if (service === 'go') {
+      const goPath = path.join(this.resourcesPath, 'go', version, platform, 'bin');
+      const exe = platform === 'win' ? 'go.exe' : 'go';
+      return fs.pathExists(path.join(goPath, exe));
+    }
+    if (service === 'rust') {
+      const rustPath = path.join(this.resourcesPath, 'rust', version, platform, 'bin');
+      const rustcExe = platform === 'win' ? 'rustc.exe' : 'rustc';
+      const cargoExe = platform === 'win' ? 'cargo.exe' : 'cargo';
+      return (await fs.pathExists(path.join(rustPath, rustcExe)))
+        && (await fs.pathExists(path.join(rustPath, cargoExe)));
     }
     if (service === 'mysql') {
       const myPath = path.join(this.resourcesPath, 'mysql', version, platform, 'bin');
@@ -323,6 +345,32 @@ module.exports = {
         customFiles.push('pip.ini');
         modifiedFiles.push('pip.ini');
       }
+    } else if (service === 'go') {
+      const goEnvFile = path.join(serviceDir, 'go.env');
+      if (await fs.pathExists(goEnvFile)) {
+        reasons.push('Custom go.env configuration detected');
+        customFiles.push('go.env');
+        modifiedFiles.push('go.env');
+      }
+    } else if (service === 'rust') {
+      const cargoHomeBin = path.join(serviceDir, 'cargo-home', 'bin');
+      if (await fs.pathExists(cargoHomeBin)) {
+        try {
+          const entries = await fs.readdir(cargoHomeBin);
+          const customBins = entries.filter((e) => !e.startsWith('.'));
+          if (customBins.length > 0) {
+            reasons.push(`${customBins.length} Cargo-installed binary tool(s) in cargo-home/bin (e.g. ${customBins.slice(0, 3).join(', ')})`);
+            customPackages.push(...customBins);
+            modifiedFiles.push('cargo-home');
+          }
+        } catch {}
+      }
+      const cargoConfig = path.join(serviceDir, 'cargo-home', 'config.toml');
+      if (await fs.pathExists(cargoConfig)) {
+        reasons.push('Custom cargo-home/config.toml detected');
+        customFiles.push('cargo-home/config.toml');
+        modifiedFiles.push('cargo-home/config.toml');
+      }
     } else if (service === 'mysql' || service === 'mariadb') {
       const configPaths = [
         path.join(serviceDir, 'my.ini'),
@@ -427,6 +475,11 @@ module.exports = {
       if (platform === 'win') {
         if (service === 'nodejs') await killProcessesByPath('node.exe', targetPath).catch(() => {});
         if (service === 'python') await killProcessesByPath('python.exe', targetPath).catch(() => {});
+        if (service === 'go') await killProcessesByPath('go.exe', targetPath).catch(() => {});
+        if (service === 'rust') {
+          await killProcessesByPath('rustc.exe', targetPath).catch(() => {});
+          await killProcessesByPath('cargo.exe', targetPath).catch(() => {});
+        }
         if (service === 'mysql') await killProcessesByPath('mysqld.exe', targetPath).catch(() => {});
         if (service === 'mariadb') {
           await killProcessesByPath('mariadbd.exe', targetPath).catch(() => {});
@@ -447,19 +500,39 @@ module.exports = {
       this.emitProgress(id, { status: 'extracting', progress: 60, message: 'Extracting package to staging...' });
       await fs.remove(stagingPath).catch(() => {});
       await fs.ensureDir(stagingPath);
-      await this.extractArchive(downloadPath, stagingPath, id);
+      if (service === 'rust') {
+        await this.extractArchive(downloadPath, stagingPath, id, {
+          strip: 1,
+          filter: (entryPath) => !/(^|\/)rust-docs(\/|$)/.test(String(entryPath).replace(/\\/g, '/')),
+        });
+      } else {
+        await this.extractArchive(downloadPath, stagingPath, id);
+      }
 
-      // If staging folder has nested single root (e.g. node-v20... or mongodb...), flatten
-      const contents = await fs.readdir(stagingPath);
-      const prefix = service === 'nodejs' ? 'node-' : `${service}-`;
-      const nestedDir = contents.find((entry) => entry.startsWith(prefix) || entry.startsWith(`${service}_`));
-      if (nestedDir && (await fs.stat(path.join(stagingPath, nestedDir))).isDirectory()) {
-        const srcPath = path.join(stagingPath, nestedDir);
-        const innerFiles = await fs.readdir(srcPath);
-        for (const file of innerFiles) {
-          await fs.move(path.join(srcPath, file), path.join(stagingPath, file), { overwrite: true });
+      // If staging folder has nested single root (e.g. node-v20..., go/, or mongodb...), flatten
+      if (service === 'rust') {
+        await this.normalizeRustToolchainStructure?.(stagingPath);
+      } else if (service === 'go') {
+        const nestedGoDir = path.join(stagingPath, 'go');
+        if (await fs.pathExists(nestedGoDir) && (await fs.stat(nestedGoDir)).isDirectory()) {
+          const innerFiles = await fs.readdir(nestedGoDir);
+          for (const file of innerFiles) {
+            await fs.move(path.join(nestedGoDir, file), path.join(stagingPath, file), { overwrite: true });
+          }
+          await fs.remove(nestedGoDir);
         }
-        await fs.remove(srcPath);
+      } else {
+        const contents = await fs.readdir(stagingPath);
+        const prefix = service === 'nodejs' ? 'node-' : `${service}-`;
+        const nestedDir = contents.find((entry) => entry.startsWith(prefix) || entry.startsWith(`${service}_`));
+        if (nestedDir && (await fs.stat(path.join(stagingPath, nestedDir))).isDirectory()) {
+          const srcPath = path.join(stagingPath, nestedDir);
+          const innerFiles = await fs.readdir(srcPath);
+          for (const file of innerFiles) {
+            await fs.move(path.join(srcPath, file), path.join(stagingPath, file), { overwrite: true });
+          }
+          await fs.remove(srcPath);
+        }
       }
 
       // 5. Preserve modifications
@@ -553,6 +626,18 @@ module.exports = {
           if (await fs.pathExists(oldPipIni) && !await fs.pathExists(newPipIni)) {
             await fs.copy(oldPipIni, newPipIni).catch(() => {});
           }
+        } else if (service === 'go') {
+          const oldGoEnv = path.join(targetPath, 'go.env');
+          const newGoEnv = path.join(stagingPath, 'go.env');
+          if (await fs.pathExists(oldGoEnv) && !await fs.pathExists(newGoEnv)) {
+            await fs.copy(oldGoEnv, newGoEnv).catch(() => {});
+          }
+        } else if (service === 'rust') {
+          const oldCargoHome = path.join(targetPath, 'cargo-home');
+          const newCargoHome = path.join(stagingPath, 'cargo-home');
+          if (await fs.pathExists(oldCargoHome)) {
+            await fs.copy(oldCargoHome, newCargoHome, { overwrite: false }).catch(() => {});
+          }
         } else if (service === 'mysql' || service === 'mariadb') {
           // Preserve custom config
           for (const cfg of ['my.ini', 'my.cnf', path.join('bin', 'my.ini')]) {
@@ -586,6 +671,11 @@ module.exports = {
       if (platform === 'win') {
         if (service === 'nodejs') await killProcessesByPath('node.exe', targetPath).catch(() => {});
         if (service === 'python') await killProcessesByPath('python.exe', targetPath).catch(() => {});
+        if (service === 'go') await killProcessesByPath('go.exe', targetPath).catch(() => {});
+        if (service === 'rust') {
+          await killProcessesByPath('rustc.exe', targetPath).catch(() => {});
+          await killProcessesByPath('cargo.exe', targetPath).catch(() => {});
+        }
         if (service === 'mysql') await killProcessesByPath('mysqld.exe', targetPath).catch(() => {});
         if (service === 'mariadb') {
           await killProcessesByPath('mariadbd.exe', targetPath).catch(() => {});
@@ -612,6 +702,10 @@ module.exports = {
       // 7. Post-update actions
       if (service === 'nodejs') {
         await this.setupNodejsEnvironment?.(version, targetPath);
+      } else if (service === 'go') {
+        await this.setupGoEnvironment?.(version, targetPath);
+      } else if (service === 'rust') {
+        await this.setupRustEnvironment?.(version, targetPath);
       } else if (service === 'python') {
         const pyExe = path.join(targetPath, platform === 'win' ? 'python.exe' : 'bin/python3');
         const pipInstalled = await fs.pathExists(path.join(targetPath, 'Scripts', 'pip.exe'))

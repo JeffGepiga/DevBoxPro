@@ -5,7 +5,7 @@ const { Worker } = require('worker_threads');
 const { spawn } = require('child_process');
 
 module.exports = {
-  async extractArchive(archivePath, destPath, id) {
+  async extractArchive(archivePath, destPath, id, options = {}) {
     this.emitProgress(id, { status: 'extracting', progress: 0 });
 
     const ext = path.extname(archivePath).toLowerCase();
@@ -25,17 +25,55 @@ module.exports = {
       }
       await this.extractZipAsync(archivePath, destPath, id);
     } else if (basename.endsWith('.tar.gz') || ext === '.tgz') {
-      const strip = await this.getTarStripCount(archivePath);
+      const strip = typeof options.strip === 'number'
+        ? options.strip
+        : await this.getTarStripCount(archivePath);
+      await this.extractTarGzWithProgress(archivePath, destPath, id, {
+        strip,
+        filter: options.filter,
+      });
+    } else if (basename.endsWith('.tar.xz') || ext === '.txz') {
+      await this.extractTarXzWithSystemTar(archivePath, destPath);
+    } else if (basename.endsWith('.tar.zst') || ext === '.tzst') {
+      await this.extractTarZstWithSystemTar(archivePath, destPath);
+    }
+
+    this.emitProgress(id, { status: 'extracting', progress: 100 });
+  },
+
+  async extractTarGzWithProgress(archivePath, destPath, id, { strip = 0, filter } = {}) {
+    const stat = await fs.stat(archivePath).catch(() => null);
+    const totalBytes = stat?.size || 0;
+
+    if (!totalBytes) {
       await tar.x({
         file: archivePath,
         cwd: destPath,
         strip,
+        ...(typeof filter === 'function' ? { filter } : {}),
       });
-    } else if (basename.endsWith('.tar.xz') || ext === '.txz') {
-      await this.extractTarXzWithSystemTar(archivePath, destPath);
+      return;
     }
 
-    this.emitProgress(id, { status: 'extracting', progress: 100 });
+    let bytesRead = 0;
+    let lastReportedProgress = 0;
+
+    const readStream = fs.createReadStream(archivePath);
+    readStream.on('data', (chunk) => {
+      bytesRead += chunk.length;
+      const pct = Math.min(99, Math.round((bytesRead / totalBytes) * 100));
+      if (pct > lastReportedProgress) {
+        lastReportedProgress = pct;
+        this.emitProgress(id, { status: 'extracting', progress: pct });
+      }
+    });
+
+    await tar.x({
+      input: readStream,
+      cwd: destPath,
+      strip,
+      ...(typeof filter === 'function' ? { filter } : {}),
+    });
   },
 
   async getTarStripCount(archivePath) {
@@ -115,6 +153,104 @@ module.exports = {
   async getTarXzStripCount(archivePath) {
     const entries = await new Promise((resolve, reject) => {
       const proc = spawn('tar', ['-tJf', archivePath], {
+        windowsHide: true,
+        shell: false,
+      });
+
+      let stdout = '';
+      let stderr = '';
+
+      proc.stdout.on('data', (data) => {
+        stdout += data.toString();
+      });
+
+      proc.stderr.on('data', (data) => {
+        stderr += data.toString();
+      });
+
+      proc.on('error', (error) => {
+        reject(error);
+      });
+
+      proc.on('close', (code) => {
+        if (code === 0) {
+          resolve(stdout.split(/\r?\n/).filter(Boolean));
+          return;
+        }
+
+        reject(new Error(stderr.trim() || `tar exited with code ${code}`));
+      });
+    });
+
+    let firstSegment = null;
+    let hasNestedEntries = false;
+    let hasRootFiles = false;
+
+    for (const entryPath of entries) {
+      const normalizedPath = String(entryPath).replace(/\\/g, '/').replace(/^\.\//, '');
+      const segments = normalizedPath.split('/').filter(Boolean);
+
+      if (segments.length <= 1) {
+        hasRootFiles = true;
+        continue;
+      }
+
+      hasNestedEntries = true;
+      if (firstSegment === null) {
+        firstSegment = segments[0];
+        continue;
+      }
+
+      if (firstSegment !== segments[0]) {
+        firstSegment = false;
+      }
+    }
+
+    if (hasRootFiles || !hasNestedEntries || !firstSegment) {
+      return 0;
+    }
+
+    return 1;
+  },
+
+  async extractTarZstWithSystemTar(archivePath, destPath) {
+    if (process.platform === 'win32') {
+      throw new Error('Automatic .tar.zst extraction is not supported on Windows.');
+    }
+
+    const strip = await this.getTarZstStripCount(archivePath);
+    const args = [`--strip-components=${strip}`, '--zstd', '-xf', archivePath, '-C', destPath];
+
+    await new Promise((resolve, reject) => {
+      const proc = spawn('tar', args, {
+        windowsHide: true,
+        shell: false,
+      });
+
+      let stderr = '';
+
+      proc.stderr.on('data', (data) => {
+        stderr += data.toString();
+      });
+
+      proc.on('error', (error) => {
+        reject(error);
+      });
+
+      proc.on('close', (code) => {
+        if (code === 0) {
+          resolve();
+          return;
+        }
+
+        reject(new Error(stderr.trim() || `tar exited with code ${code}`));
+      });
+    });
+  },
+
+  async getTarZstStripCount(archivePath) {
+    const entries = await new Promise((resolve, reject) => {
+      const proc = spawn('tar', ['--zstd', '-tf', archivePath], {
         windowsHide: true,
         shell: false,
       });

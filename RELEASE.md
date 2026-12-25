@@ -1,88 +1,36 @@
-# 🚀 DevBox Pro v1.0.8
+# 🚀 DevBox Pro v1.0.9
 
-**Stable Release | Production Mode, Windows Task Scheduler integration, hardened web security, and resilient background workers**
-
----
-
-## 🆕 What's New in v1.0.8
-
-### 🚀 Production Mode Support
-- **Dual Environment Profiles**: Switch between **Local Mode** (interactive debugging, detailed errors, single queue worker) and **Production Mode** (optimized performance, hardened security, multi-worker) globally or per project.
-- **Hierarchical Precedence**: Easily set a global deployment mode in Settings while allowing per-project overrides or inheriting global defaults.
-- **Production Environment Variables**: Injects `APP_ENV=production` and `NODE_ENV=production` across projects, web servers, and background supervisor workers.
-
-### ⚡ Performance & Caching Optimizations
-- **PHP OPcache & JIT**: Automatically enables OPcache (`opcache.enable=1`, `opcache.jit=1255`) and suppresses sensitive error output (`display_errors=Off`) in production.
-- **High-Performance FastCGI**: Automatically provisions up to 8 `PHP_FCGI_CHILDREN` in production for concurrent request handling.
-- **Optimized Database Settings**: MySQL production configuration applies `skip-name-resolve` and expands `innodb_buffer_pool_size` to 512MB.
-- **Secured Redis**: Configures mandatory password protection, a 256MB LRU memory cap (`allkeys-lru`), and disables high-risk admin commands like `FLUSHALL`.
-
-### 🛡️ Hardened Web Server Security
-- **Strict Transport Security (HSTS)**: Automatically attaches `Strict-Transport-Security` headers in HTTPS production mode.
-- **Defensive Headers**: Injects `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, and `X-XSS-Protection`.
-- **Information Leak Prevention**: Sets `server_tokens off` on Nginx and `ServerTokens Prod` / `ServerSignature Off` on Apache, and disables directory indexing (`Options -Indexes`).
-
-### 👷 Resilient Supervisor Queue Workers
-- **Production Queue Flags**: Pre-configures production workers with `--tries=3`, `--timeout=90`, `--memory=128`, and `--max-jobs=1000`.
-- **Code 0 Clean Exit Restarts**: Handles Laravel's clean job/time retirement (exit code 0) smoothly without treating it as a process death.
-- **Crash-Loop & Exponential Backoff**: Prevents CPU spikes and thrashing when misconfigured jobs fail repeatedly.
-- **Independent Multi-Instance Supervision**: Full lifecycle isolation for workers configured with `numprocs > 1`.
-
-### ⏰ Native Windows Task Scheduler Integration
-- **Windows Task Scheduler Service**: Integrates directly with Windows `schtasks.exe` to trigger `php artisan schedule:run` every minute on Windows client servers.
-- **Silent Background Execution**: Runs via an optimized VBScript launcher through `wscript.exe`, eliminating disruptive black CMD popups every 60 seconds.
-- **Management & Status Controls**: Dedicated scheduler dashboard card in Project Details to view status, inspect execution logs, clear logs, and manually trigger "Run Now".
-
-### 🔄 Safe In-Place Binary Updates
-- **One-Click In-Place Upgrades**: Safely upgrade installed packages (PHP, Node.js, Python, MySQL, MariaDB) in-place when remote binary definitions are updated, without manual file deletion or broken paths.
-- **Automated Configuration Preservation**: Preserves customized `php.ini` directives (e.g., `memory_limit`, `upload_max_filesize`), custom extensions in `ext/`, CA certificates (`cacert.pem`), and global Node.js npm packages.
-- **Zero File-Lock / EPERM Failures**: Automatically detects and stops running background services (including phpMyAdmin and database daemons) and active project workers that hold file locks on Windows DLLs (like `libcrypto-3-x64.dll`).
-- **Resilient Retry & Auto-Restart**: Features a 5-attempt retry loop with exponential backoff and Windows CIM process termination, then automatically brings all temporarily stopped services and projects back online immediately after binary replacement.
+**Stable Release | Go & Rust programming language binaries, enhanced Binary Manager progress tracking, hardened services, and updated runtimes**
 
 ---
 
-## 🆕 Previous Release Highlights (v1.0.7)
+## 🆕 What's New in v1.0.9
 
-### ✨ Reliability & Performance Improvements
+### 🐹 Go Programming Language Support
+- **Multi-Version Go Binaries**: Download and manage **Go 1.24, 1.25, 1.26, and 1.27** side by side directly from the **Binary Manager → Language** tab.
+- **Portable `GOROOT` & CLI Shims**: Automatically configures isolated `GOROOT` paths and direct terminal shims for `go` and `gofmt` with per-project version detection.
+- **Safe In-Place Upgrades & Custom Imports**: Supports one-click patch upgrades while preserving custom `go.env` configuration, plus manual `.zip`/`.tar.gz` archive imports.
 
-#### 🌐 Web Server Stability
-- Hardened **Apache** and **Nginx** startup to better reclaim ports, wait for stale bindings to clear, and reduce failed starts on Windows
-- Improved restart behavior for restart-sensitive services by keeping them warm during quick project stop/start cycles
-- Refined **Nginx** forwarded-header handling so proxied HTTPS requests preserve the correct FastCGI and application-facing scheme details
+### 🦀 Rust Programming Language & Cargo Toolchain Support
+- **Standalone Multi-Version Rust Toolchains**: Download and manage **Rust 1.99, 1.100, and 1.101** (`rustc`, `cargo`, `rustfmt`, `rust-std`) from the **Binary Manager → Language** tab.
+- **Zero-Dependency Windows Portability**: Uses the standalone `x86_64-pc-windows-gnu` toolchain with bundled `rust-mingw`, allowing Rust projects to compile on Windows without requiring Visual Studio Build Tools.
+- **Isolated `CARGO_HOME` & CLI Shims**: Keeps Cargo caches, custom binaries, and `config.toml` isolated per toolchain version, preserves `cargo-home/` during in-place upgrades, and installs direct `rustc` and `cargo` terminal shims.
 
-#### 🧰 PHP & Runtime Tooling
-- Improved project-aware **PHP** and **Composer** command handling, including support for shell operators in routed commands
-- Updated bundled **PHP** download URLs to current upstream assets
-- Strengthened Windows runtime repair by synchronizing required **VC++ DLLs** for PHP and related services
-- Installer builds can now silently install a bundled **Microsoft Visual C++ Redistributable** during setup when needed
+### 📦 Enhanced Binary Manager & Progress Tracking
+- **Live Speed, ETA & Inline Controls**: Displays real-time download speed, ETA, collapsed card download badges, and inline cancel, retry, and dismiss actions.
+- **Cleaner Safe Update Progress**: Suppresses duplicate background progress bars while the Safe Update modal is open and updating.
+- **Automated Upstream Manifest Updates**: Binary manifest updated to `v1.1.11` with PHP 8.6 and automated Go and Rust release tracking alongside PHP, Node.js, Python, databases, and tunnel tools.
 
-#### 💾 Database & Import Workflows
-- Improved database import progress reporting and large SQL import performance
-- Added more resilient **PostgreSQL** startup retry handling for transient failures
-- Expanded **MongoDB** operations with `mongosh` integration and better binary management support
-
-### 🛡️ Web Server Hardening
-
-- Improved port availability checks for **Apache**, **Nginx**, and **Redis** to reduce collisions and false-start states
-- Hardened Windows stop/start reclaim flows so web server ports clear more predictably between restarts
-- Reduced mixed-server startup races when multiple web server versions or front-door owners are active
-- Preserved correct HTTPS behavior behind proxies by tightening forwarded-header and FastCGI override handling
-
-### 🧹 Fixes Included In This Release
-
-- Fixed Windows web server restart races that could leave **Apache** or **Nginx** ports stuck in use
-- Fixed stale port bindings causing intermittent startup failures for **Apache**, **Nginx**, and **Redis**
-- Fixed PHP runtime issues on Windows caused by missing or outdated local **VC++ runtime DLLs**
-- Fixed database import flows that were slower or less transparent on large SQL files
-- Fixed transient **PostgreSQL** startup failures with improved retry behavior
-- Fixed MongoDB database operations on installs missing a usable shell client
+### 🛡️ Service Hardening & Main-Process Optimizations
+- **Hardened Service Management**: Improved service lifecycle reliability, startup/shutdown handling, and binary conflict checks.
+- **Optimized Core IPC & Managers**: Streamlined main-process IPC handlers and core service managers for snappier app responsiveness.
 
 ---
 
 ## ✨ All Features
 
 ### 🐘 Multi-PHP Version Support
-- PHP 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5 – run any version side by side
+- PHP 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6 – run any version side by side
 - Per-project PHP version selection with compatibility validation
 - Built-in php.ini editor for easy configuration
 
@@ -102,6 +50,8 @@
 | PostgreSQL | 14, 15, 16, 17 |
 | MongoDB | 6.0, 7.0, 8.0 |
 | Python | 3.10, 3.11, 3.12, 3.13 |
+| Go | 1.24, 1.25, 1.26, 1.27 |
+| Rust | 1.99, 1.100, 1.101 |
 | SQLite | 3 (embedded) |
 | MinIO | Latest |
 | Memcached | 1.6 |
@@ -137,7 +87,7 @@
 - Built-in SSH Key Management
 
 ### 💻 Terminal Commands
-Use `php`, `npm`, `node`, `composer`, `mysql`, and `mysqldump` directly from any terminal:
+Use `php`, `npm`, `node`, `composer`, `mysql`, `mysqldump`, `python`, `go`, `gofmt`, `rustc`, and `cargo` directly from any terminal:
 
 ```bash
 cd C:\Projects\my-laravel-app
@@ -145,6 +95,8 @@ cd C:\Projects\my-laravel-app
 php artisan migrate      # Uses project's PHP version automatically
 composer install         # Uses correct PHP for Composer
 npm install              # Uses project's Node.js version
+go version               # Uses project's Go version with isolated GOROOT
+cargo build              # Uses project's Rust toolchain with isolated CARGO_HOME
 mysql -u root            # Connects using the active MySQL/MariaDB version
 mysqldump -u root mydb > backup.sql  # Dump with the active DB version
 ```
@@ -155,18 +107,14 @@ mysqldump -u root mydb > backup.sql  # Dump with the active DB version
 
 | File | Description |
 |------|-------------|
-| **DevBox-Pro-Setup-1.0.8.exe** | Installer version (recommended) |
-| **DevBox-Pro-1.0.8.exe** | Portable version – no installation required |
+| **DevBox-Pro-Setup-1.0.9.exe** | Installer version (recommended) |
+| **DevBox-Pro-1.0.9.exe** | Portable version – no installation required |
 
 ### System Requirements (Windows)
 - **OS**: Windows 10/11 (64-bit)
 - **RAM**: 4GB minimum, 8GB recommended
 - **Disk**: 2GB for app + space for binaries
 - **Runtime**: Installer builds can bundle and silently run `vcredist/VC_redist.x64.exe` to install or repair the Microsoft Visual C++ Redistributable
-
-### 🍎 macOS Support
-
-> macOS builds coming in a future release. Stay tuned!
 
 ---
 

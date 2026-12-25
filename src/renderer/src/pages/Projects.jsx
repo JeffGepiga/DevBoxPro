@@ -33,6 +33,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import ImportProjectModal from '../components/ImportProjectModal';
+import PageLoader from '../components/PageLoader';
 import { formatPhpRuntimeLabel } from '../utils/phpRuntime';
 
 const VIEW_MODE_KEY = 'devbox_projects_view_mode';
@@ -42,8 +43,14 @@ function ServiceBadges({ project, compact = false }) {
   const formatBadgeLabel = (label, version) => (version ? `${label} ${version}` : label);
 
   // Web server
-  const wsLabel = project.webServer === 'apache' ? 'Apache' : 'Nginx';
-  const webServerBadgeLabel = formatBadgeLabel(wsLabel, project.webServerVersion);
+  const wsLabel = project.webServer === 'none'
+    ? 'Direct'
+    : project.webServer === 'apache'
+      ? 'Apache'
+      : 'Nginx';
+  const webServerBadgeLabel = project.webServer === 'none'
+    ? `Direct :${project.appPort || project.nodePort || 8080}`
+    : formatBadgeLabel(wsLabel, project.webServerVersion);
   badges.push(
     <span
       key="ws"
@@ -419,11 +426,7 @@ function Projects() {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
-      </div>
-    );
+    return <PageLoader label="Loading projects..." />;
   }
 
   return (
@@ -561,6 +564,9 @@ function Projects() {
             <option value="symfony">Symfony</option>
             <option value="wordpress">WordPress</option>
             <option value="nodejs">Node.js</option>
+            <option value="python">Python</option>
+            <option value="go">Go</option>
+            <option value="rust">Rust</option>
             <option value="custom">Custom PHP</option>
           </select>
 
@@ -845,6 +851,9 @@ function DiscoveredProjectCard({ project, onImport }) {
     symfony: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
     wordpress: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
     nodejs: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+    python: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+    go: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300',
+    rust: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300',
     custom: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
   };
 
@@ -930,6 +939,9 @@ function ProjectCard({ project, onStart, onStop, onDelete, onMove, defaultEditor
     symfony: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
     wordpress: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
     nodejs: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+    python: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+    go: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300',
+    rust: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300',
     custom: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
   };
 
@@ -1074,7 +1086,13 @@ function ProjectCard({ project, onStart, onStop, onDelete, onMove, defaultEditor
                   nuxtjs: 'Nuxt.js', koa: 'Koa', hapi: 'Hapi', adonisjs: 'AdonisJS',
                   remix: 'Remix', sveltekit: 'SvelteKit', strapi: 'Strapi', elysia: 'Elysia',
                 }[project.nodeFramework] || project.nodeFramework})` : ''}`
-                : project.phpVersion ? formatPhpRuntimeLabel(project.phpVersion) : 'No runtime'}
+                : project.type === 'python'
+                  ? `Python v${project.services?.pythonVersion || '3.13'}${project.pythonFramework ? ` (${{ django: 'Django', fastapi: 'FastAPI', flask: 'Flask' }[project.pythonFramework] || project.pythonFramework})` : ''}`
+                  : project.type === 'go'
+                    ? `Go v${project.services?.goVersion || '1.27'}${project.goFramework && project.goFramework !== 'nethttp' ? ` (${project.goFramework})` : ''}`
+                    : project.type === 'rust'
+                      ? `Rust v${project.services?.rustVersion || '1.101'}${project.rustFramework && project.rustFramework !== 'std' ? ` (${project.rustFramework})` : ''}`
+                      : project.phpVersion ? formatPhpRuntimeLabel(project.phpVersion) : 'No runtime'}
             </span>
           </div>
           <p className="text-sm text-gray-500 dark:text-gray-400 truncate" title={project.path}>
@@ -1199,6 +1217,9 @@ function ProjectTableRow({ project, onStart, onStop, onDelete, onMove, defaultEd
     symfony: 'bg-yellow-100 text-yellow-700 dark:bg-yellow-900/30 dark:text-yellow-400',
     wordpress: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400',
     nodejs: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-400',
+    python: 'bg-amber-100 text-amber-800 dark:bg-amber-900/30 dark:text-amber-300',
+    go: 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/30 dark:text-cyan-300',
+    rust: 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300',
     custom: 'bg-gray-100 text-gray-700 dark:bg-gray-700 dark:text-gray-300',
   };
 
@@ -1253,7 +1274,13 @@ function ProjectTableRow({ project, onStart, onStop, onDelete, onMove, defaultEd
               nuxtjs: 'Nuxt.js', koa: 'Koa', hapi: 'Hapi', adonisjs: 'AdonisJS',
               remix: 'Remix', sveltekit: 'SvelteKit', strapi: 'Strapi', elysia: 'Elysia',
             }[project.nodeFramework] || project.nodeFramework})` : ''}`
-            : project.phpVersion ? formatPhpRuntimeLabel(project.phpVersion) : '—'}
+            : project.type === 'python'
+              ? `Python v${project.services?.pythonVersion || '3.13'}${project.pythonFramework ? ` (${{ django: 'Django', fastapi: 'FastAPI', flask: 'Flask' }[project.pythonFramework] || project.pythonFramework})` : ''}`
+              : project.type === 'go'
+                ? `Go v${project.services?.goVersion || '1.27'}`
+                : project.type === 'rust'
+                  ? `Rust v${project.services?.rustVersion || '1.101'}`
+                  : project.phpVersion ? formatPhpRuntimeLabel(project.phpVersion) : '—'}
         </span>
       </td>
 

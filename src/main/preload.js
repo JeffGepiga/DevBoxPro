@@ -105,6 +105,8 @@ contextBridge.exposeInMainWorld('devbox', {
   supervisor: {
     getProcesses: (projectId) => ipcRenderer.invoke('supervisor:getProcesses', projectId),
     addProcess: (projectId, config) => ipcRenderer.invoke('supervisor:addProcess', projectId, config),
+    updateProcess: (projectId, originalName, config) =>
+      ipcRenderer.invoke('supervisor:updateProcess', projectId, originalName, config),
     removeProcess: (projectId, processName) =>
       ipcRenderer.invoke('supervisor:removeProcess', projectId, processName),
     startProcess: (projectId, processName) =>
@@ -282,6 +284,8 @@ contextBridge.exposeInMainWorld('devbox', {
     downloadGit: () => ipcRenderer.invoke('binaries:downloadGit'),
     downloadPostgresql: (version) => ipcRenderer.invoke('binaries:downloadPostgresql', version),
     downloadPython: (version) => ipcRenderer.invoke('binaries:downloadPython', version),
+    downloadGo: (version) => ipcRenderer.invoke('binaries:downloadGo', version),
+    downloadRust: (version) => ipcRenderer.invoke('binaries:downloadRust', version),
     downloadMongodb: (version) => ipcRenderer.invoke('binaries:downloadMongodb', version),
     downloadSqlite: (version) => ipcRenderer.invoke('binaries:downloadSqlite', version),
     downloadMinio: () => ipcRenderer.invoke('binaries:downloadMinio'),

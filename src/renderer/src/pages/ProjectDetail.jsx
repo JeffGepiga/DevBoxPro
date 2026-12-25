@@ -3,6 +3,7 @@ import { useParams, Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useApp } from '../context/AppContext';
 import { useModal } from '../context/ModalContext';
 import XTerminal from '../components/XTerminal';
+import PageLoader from '../components/PageLoader';
 import { formatPhpRuntimeVersion } from '../utils/phpRuntime';
 import {
   ArrowLeft,
@@ -22,6 +23,7 @@ import {
   Cpu,
   Plus,
   Trash2,
+  Eraser,
   Server,
   Layers,
   AlertTriangle,
@@ -221,11 +223,7 @@ function ProjectDetail({ projectId: propProjectId, onCloseTerminal }) {
   };
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
-      </div>
-    );
+    return <PageLoader label="Loading project..." />;
   }
 
   if (!project) {
@@ -599,6 +597,8 @@ function OverviewTab({ project, processes, refreshProjects }) {
     postgresql: [],
     mongodb: [],
     python: [],
+    go: [],
+    rust: [],
     memcached: [],
   });
 
@@ -642,6 +642,8 @@ function OverviewTab({ project, processes, refreshProjects }) {
         postgresql: getInstalledVersions('postgresql'),
         mongodb: getInstalledVersions('mongodb'),
         python: getInstalledVersions('python'),
+        go: getInstalledVersions('go'),
+        rust: getInstalledVersions('rust'),
         memcached: getInstalledVersions('memcached'),
       });
     } catch (error) {
@@ -1247,8 +1249,16 @@ function OverviewTab({ project, processes, refreshProjects }) {
               </span>
             </div>
             <div className="bg-gray-50 dark:bg-gray-800/60 rounded-lg p-3">
-              <p className="text-xs text-gray-400 dark:text-gray-500 mb-0.5">Port</p>
-              <p className="text-sm font-mono font-semibold text-gray-900 dark:text-white">{project.port}<span className="text-gray-400 dark:text-gray-500 font-normal"> / {project.sslPort || '—'}</span></p>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mb-0.5">
+                {['nodejs', 'python', 'go', 'rust'].includes(project.type) ? 'App Port' : 'Port'}
+              </p>
+              {['nodejs', 'python', 'go', 'rust'].includes(project.type) ? (
+                <p className="text-sm font-mono font-semibold text-gray-900 dark:text-white">
+                  {project.type === 'nodejs' ? (project.nodePort || 3000) : (project.appPort || (project.type === 'python' ? 8000 : 8080))}
+                </p>
+              ) : (
+                <p className="text-sm font-mono font-semibold text-gray-900 dark:text-white">{project.port}<span className="text-gray-400 dark:text-gray-500 font-normal"> / {project.sslPort || '—'}</span></p>
+              )}
             </div>
             <div className="bg-gray-50 dark:bg-gray-800/60 rounded-lg p-3">
               <p className="text-xs text-gray-400 dark:text-gray-500 mb-0.5">SSL</p>
@@ -1296,7 +1306,7 @@ function OverviewTab({ project, processes, refreshProjects }) {
           </div>
 
           {/* PHP version - PHP projects only */}
-          {project.type !== 'nodejs' && (
+          {!['nodejs', 'python', 'go', 'rust'].includes(project.type) && (
             <div className="flex items-center justify-between py-2 border-t border-gray-100 dark:border-gray-700/60">
               <span className="text-sm text-gray-600 dark:text-gray-400">PHP Version</span>
               <div className="flex items-center gap-1.5">
@@ -1377,6 +1387,36 @@ function OverviewTab({ project, processes, refreshProjects }) {
                 <div className="flex items-center justify-between py-1">
                   <span className="text-sm text-gray-600 dark:text-gray-400">Start Command</span>
                   <span className="text-sm font-mono text-gray-900 dark:text-white">{project.nodeStartCommand}</span>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Python / Go / Rust runtime info */}
+          {['python', 'go', 'rust'].includes(project.type) && (
+            <div className="border-t border-gray-100 dark:border-gray-700/60 pt-2 space-y-2">
+              <div className="flex items-center justify-between py-1">
+                <span className="text-sm text-gray-600 dark:text-gray-400">
+                  {project.type === 'python' ? 'Python Version' : project.type === 'go' ? 'Go Version' : 'Rust Version'}
+                </span>
+                <span className="text-sm font-medium font-mono text-gray-900 dark:text-white">
+                  v{project.type === 'python'
+                    ? (project.services?.pythonVersion || '3.13')
+                    : project.type === 'go'
+                      ? (project.services?.goVersion || '1.27')
+                      : (project.services?.rustVersion || '1.101')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-1">
+                <span className="text-sm text-gray-600 dark:text-gray-400">App Port</span>
+                <span className="text-sm font-medium font-mono text-gray-900 dark:text-white">{project.appPort || (project.type === 'python' ? 8000 : 8080)}</span>
+              </div>
+              {(project.pythonStartCommand || project.goStartCommand || project.rustStartCommand) && (
+                <div className="flex items-center justify-between py-1">
+                  <span className="text-sm text-gray-600 dark:text-gray-400">Start Command</span>
+                  <span className="text-sm font-mono text-gray-900 dark:text-white">
+                    {project.pythonStartCommand || project.goStartCommand || project.rustStartCommand}
+                  </span>
                 </div>
               )}
             </div>
@@ -1606,66 +1646,87 @@ function OverviewTab({ project, processes, refreshProjects }) {
           {/* Domains */}
           <div className="card p-5">
             <h3 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wider mb-3">
-              Domains
+              {project.webServer === 'none' ? 'Local URL' : 'Domains'}
             </h3>
 
-            <DomainManager
-              domains={getEffectiveValue('domains') || (project.domain ? [project.domain] : [])}
-              localAccessPorts={localAccessPorts}
-              webServerPorts={webServerPorts}
-              ssl={project.ssl}
-              onChange={(newDomains) => {
-                const original = project.domains || (project.domain ? [project.domain] : []);
-                const sameAsOriginal =
-                  newDomains.length === original.length &&
-                  [...newDomains].sort().join(',') === [...original].sort().join(',');
-                if (sameAsOriginal) {
-                  const { domains, ...rest } = pendingChanges;
-                  setPendingChanges(rest);
-                } else {
-                  setPendingChanges({ ...pendingChanges, domains: newDomains });
-                }
-              }}
-            />
+            {project.webServer === 'none' ? (
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Globe className="w-4 h-4 text-blue-500 shrink-0" />
+                  <button
+                    onClick={() => window.devbox?.projects.openInBrowser(project.id)}
+                    className="text-sm text-primary-600 dark:text-primary-400 hover:underline font-mono text-left"
+                  >
+                    http://localhost:{project.type === 'nodejs' ? (project.nodePort || 3000) : (project.appPort || (project.type === 'python' ? 8000 : 8080))}
+                  </button>
+                </div>
+                <p className="text-xs text-gray-400 dark:text-gray-500">
+                  Direct localhost mode — running without Nginx, Apache, or hosts file entries.
+                </p>
+              </div>
+            ) : (
+              <>
+                <DomainManager
+                  domains={getEffectiveValue('domains') || (project.domain ? [project.domain] : [])}
+                  localAccessPorts={localAccessPorts}
+                  webServerPorts={webServerPorts}
+                  ssl={project.ssl}
+                  onChange={(newDomains) => {
+                    const original = project.domains || (project.domain ? [project.domain] : []);
+                    const sameAsOriginal =
+                      newDomains.length === original.length &&
+                      [...newDomains].sort().join(',') === [...original].sort().join(',');
+                    if (sameAsOriginal) {
+                      const { domains, ...rest } = pendingChanges;
+                      setPendingChanges(rest);
+                    } else {
+                      setPendingChanges({ ...pendingChanges, domains: newDomains });
+                    }
+                  }}
+                />
 
-            {project.ssl && (
-              <p className="mt-3 text-sm text-green-600 dark:text-green-400">
-                🔒 HTTPS enabled for all domains
-              </p>
+                {project.ssl && (
+                  <p className="mt-3 text-sm text-green-600 dark:text-green-400">
+                    🔒 HTTPS enabled for all domains
+                  </p>
+                )}
+
+                <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500">
+                  Subdomains like <span className="font-mono">api.{project.domain}</span> are automatically routed to this project.
+                </p>
+
+                {/* Document Root — PHP projects only */}
+                {!['nodejs', 'python', 'go', 'rust'].includes(project.type) && (
+                  <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700/60">
+                    <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">
+                      Document Root
+                    </label>
+                    <input
+                      type="text"
+                      value={getEffectiveValue('documentRoot') || ''}
+                      onChange={(e) => {
+                        const newValue = e.target.value;
+                        if (newValue === (project.documentRoot || '')) {
+                          const { documentRoot, ...rest } = pendingChanges;
+                          setPendingChanges(rest);
+                        } else {
+                          setPendingChanges({ ...pendingChanges, documentRoot: newValue });
+                        }
+                      }}
+                      placeholder={
+                        project.type === 'wordpress' ? 'Default: project root' :
+                          project.type === 'laravel' || project.type === 'symfony' ? 'Default: public' :
+                            'Default: auto-detect (public, www, web)'
+                      }
+                      className="input text-sm w-full"
+                    />
+                    <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+                      The folder web server points to. Leave empty to use default based on project type.
+                    </p>
+                  </div>
+                )}
+              </>
             )}
-
-            <p className="mt-1.5 text-xs text-gray-400 dark:text-gray-500">
-              Subdomains like <span className="font-mono">api.{project.domain}</span> are automatically routed to this project.
-            </p>
-
-            {/* Document Root */}
-            <div className="mt-3 pt-3 border-t border-gray-100 dark:border-gray-700/60">
-              <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1.5">
-                Document Root
-              </label>
-              <input
-                type="text"
-                value={getEffectiveValue('documentRoot') || ''}
-                onChange={(e) => {
-                  const newValue = e.target.value;
-                  if (newValue === (project.documentRoot || '')) {
-                    const { documentRoot, ...rest } = pendingChanges;
-                    setPendingChanges(rest);
-                  } else {
-                    setPendingChanges({ ...pendingChanges, documentRoot: newValue });
-                  }
-                }}
-                placeholder={
-                  project.type === 'wordpress' ? 'Default: project root' :
-                    project.type === 'laravel' || project.type === 'symfony' ? 'Default: public' :
-                      'Default: auto-detect (public, www, web)'
-                }
-                className="input text-sm w-full"
-              />
-              <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                The folder web server points to. Leave empty to use default based on project type.
-              </p>
-            </div>
           </div>
 
           {/* Web Server */}
@@ -2032,9 +2093,27 @@ function WorkersTab({ processes, projectId, onRefresh, isRunning, projectType, p
   }, [projectType]);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newProcess, setNewProcess] = useState(() => getDefaultProcess());
+  const [editingProcessName, setEditingProcessName] = useState(null);
+  const [editProcessForm, setEditProcessForm] = useState({ name: '', command: '', numprocs: 1 });
+  const [editError, setEditError] = useState(null);
+  const [savingEdit, setSavingEdit] = useState(false);
   const [expandedLogs, setExpandedLogs] = useState({});
   const [workerLogs, setWorkerLogs] = useState({});
   const [autoRefresh, setAutoRefresh] = useState(!!isRunning);
+  const logContainerRefs = useRef({});
+  const stickToBottomRef = useRef({});
+
+  // Only auto-scroll a worker log viewer if the user is already at the bottom
+  useEffect(() => {
+    Object.keys(expandedLogs).forEach((name) => {
+      if (!expandedLogs[name]) return;
+      const el = logContainerRefs.current[name];
+      if (!el) return;
+      if (stickToBottomRef.current[name] !== false) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+  }, [workerLogs, expandedLogs]);
 
   useEffect(() => {
     if (!showAddForm) {
@@ -2060,11 +2139,26 @@ function WorkersTab({ processes, projectId, onRefresh, isRunning, projectType, p
     }
   }, [processes.length]); // Only run when process count changes
 
+  const sanitizeSupervisorLog = (text = '') => {
+    /* eslint-disable no-control-regex */
+    return String(text)
+      .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, '')
+      .replace(/(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]/g, '')
+      .replace(/\x1b[()][A-Za-z0-9]|\x1b[@-Z\\-_]/g, '')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n')
+      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, '');
+    /* eslint-enable no-control-regex */
+  };
+
   // Load logs for expanded workers
   const loadWorkerLogs = async (processName) => {
     try {
       const logs = await window.devbox?.supervisor?.getWorkerLogs?.(projectId, processName, 200);
-      setWorkerLogs(prev => ({ ...prev, [processName]: logs || [] }));
+      setWorkerLogs(prev => ({
+        ...prev,
+        [processName]: (logs || []).map(sanitizeSupervisorLog),
+      }));
     } catch (error) {
       console.error('Error loading worker logs:', error);
     }
@@ -2083,7 +2177,7 @@ function WorkersTab({ processes, projectId, onRefresh, isRunning, projectType, p
           const currentLogs = prev[data.processName] || [];
           const newLogs = [...currentLogs];
           // Split by newlines and add each line
-          data.output.split('\n').filter(line => line.trim()).forEach(line => {
+          sanitizeSupervisorLog(data.output).split('\n').filter(line => line.trim()).forEach(line => {
             newLogs.push(`[${timestamp}] ${prefix} ${line}`);
           });
           // Keep last 500 lines
@@ -2169,6 +2263,77 @@ function WorkersTab({ processes, projectId, onRefresh, isRunning, projectType, p
   const handleStopProcess = async (name) => {
     await window.devbox?.supervisor.stopProcess(projectId, name);
     onRefresh();
+  };
+
+  const handleStartEditProcess = (process) => {
+    setShowAddForm(false);
+    setEditError(null);
+    setEditingProcessName(process.name);
+    setEditProcessForm({
+      name: process.name,
+      command: process.command || '',
+      numprocs: process.numprocs || 1,
+    });
+  };
+
+  const handleCancelEditProcess = () => {
+    setEditingProcessName(null);
+    setEditError(null);
+  };
+
+  const handleSaveEditProcess = async (originalName) => {
+    const trimmedName = editProcessForm.name.trim();
+    const trimmedCommand = editProcessForm.command.trim();
+    const numprocs = Math.min(10, Math.max(1, parseInt(editProcessForm.numprocs, 10) || 1));
+
+    if (!trimmedName) {
+      setEditError('Process name is required.');
+      return;
+    }
+    if (!trimmedCommand) {
+      setEditError('Command is required.');
+      return;
+    }
+
+    setSavingEdit(true);
+    setEditError(null);
+    try {
+      await window.devbox?.supervisor.updateProcess(projectId, originalName, {
+        name: trimmedName,
+        command: trimmedCommand,
+        numprocs,
+      });
+
+      const wasExpanded = !!expandedLogs[originalName];
+      if (trimmedName !== originalName) {
+        setExpandedLogs(prev => {
+          const next = { ...prev };
+          if (originalName in next) {
+            next[trimmedName] = next[originalName];
+            delete next[originalName];
+          }
+          return next;
+        });
+        setWorkerLogs(prev => {
+          const next = { ...prev };
+          if (originalName in next) {
+            next[trimmedName] = next[originalName];
+            delete next[originalName];
+          }
+          return next;
+        });
+      }
+
+      setEditingProcessName(null);
+      await onRefresh();
+      if (wasExpanded) {
+        loadWorkerLogs(trimmedName);
+      }
+    } catch (error) {
+      setEditError(error?.message || 'Failed to update worker');
+    } finally {
+      setSavingEdit(false);
+    }
   };
 
   const handleRemoveProcess = async (name) => {
@@ -2456,14 +2621,90 @@ function WorkersTab({ processes, projectId, onRefresh, isRunning, projectType, p
                     </button>
                   )}
                   <button
+                    onClick={() => handleStartEditProcess(process)}
+                    className={clsx(
+                      'btn-ghost btn-sm',
+                      editingProcessName === process.name && 'bg-gray-100 dark:bg-gray-700'
+                    )}
+                    title="Edit worker"
+                    aria-label={`Edit ${process.name}`}
+                  >
+                    <Pencil className="w-4 h-4" />
+                  </button>
+                  <button
                     onClick={() => handleRemoveProcess(process.name)}
                     className="btn-ghost btn-sm text-red-500"
+                    title="Remove worker"
+                    aria-label={`Remove ${process.name}`}
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
               </div>
             </div>
+
+            {/* Inline Edit Form */}
+            {editingProcessName === process.name && (
+              <div className="p-4 border-t border-gray-200 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800/40">
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="label">Name</label>
+                    <input
+                      type="text"
+                      value={editProcessForm.name}
+                      onChange={(e) => setEditProcessForm({ ...editProcessForm, name: e.target.value })}
+                      className="input"
+                    />
+                  </div>
+                  <div>
+                    <label className="label">Workers</label>
+                    <input
+                      type="number"
+                      value={editProcessForm.numprocs}
+                      onChange={(e) => setEditProcessForm({ ...editProcessForm, numprocs: parseInt(e.target.value, 10) || 1 })}
+                      className="input"
+                      min="1"
+                      max="10"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="label">Command</label>
+                    <input
+                      type="text"
+                      value={editProcessForm.command}
+                      onChange={(e) => setEditProcessForm({ ...editProcessForm, command: e.target.value })}
+                      className="input font-mono text-sm"
+                    />
+                    {process.isRunning && (
+                      <p className="mt-1.5 text-xs text-amber-600 dark:text-amber-400">
+                        Saving changes will automatically restart this worker with the updated command.
+                      </p>
+                    )}
+                    {editError && (
+                      <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">
+                        {editError}
+                      </p>
+                    )}
+                  </div>
+                </div>
+                <div className="flex justify-end gap-2 mt-4">
+                  <button
+                    onClick={handleCancelEditProcess}
+                    disabled={savingEdit}
+                    className="btn-secondary btn-sm"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    onClick={() => handleSaveEditProcess(process.name)}
+                    disabled={savingEdit}
+                    className="btn-primary btn-sm"
+                  >
+                    {savingEdit ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Expandable Logs Section */}
             {expandedLogs[process.name] && (
@@ -2482,21 +2723,27 @@ function WorkersTab({ processes, projectId, onRefresh, isRunning, projectType, p
                     </button>
                     <button
                       onClick={() => clearWorkerLogs(process.name)}
-                      className="btn-ghost btn-xs text-red-500"
+                      className="btn-ghost btn-xs"
                       title="Clear logs"
+                      aria-label="Clear logs"
                     >
-                      <Trash2 className="w-3 h-3" />
+                      <Eraser className="w-3 h-3" />
                     </button>
                   </div>
                 </div>
                 <div
                   className="p-3 bg-gray-900 max-h-64 overflow-auto font-mono text-xs"
-                  style={{ scrollBehavior: 'smooth' }}
                   ref={(el) => {
-                    // Auto-scroll to bottom on new content
-                    if (el && autoRefresh) {
-                      el.scrollTop = el.scrollHeight;
+                    if (el) {
+                      logContainerRefs.current[process.name] = el;
+                    } else {
+                      delete logContainerRefs.current[process.name];
                     }
+                  }}
+                  onScroll={(e) => {
+                    const el = e.currentTarget;
+                    const isNearBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= 24;
+                    stickToBottomRef.current[process.name] = isNearBottom;
                   }}
                 >
                   {(workerLogs[process.name] || []).length > 0 ? (
@@ -2806,6 +3053,15 @@ function DomainManager({ domains, onChange, localAccessPorts, webServerPorts, ss
 
   return (
     <div className="space-y-1.5">
+      {portSuffix && (
+        <div className="mb-2 p-2.5 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/70 flex items-start gap-2 text-xs text-amber-800 dark:text-amber-200">
+          <AlertCircle className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+          <div>
+            <span className="font-semibold">Using fallback port {ssl ? sslPort : httpPort}:</span>{' '}
+            Port 80/443 is currently occupied by another application (such as WSL, Docker, IIS, or Laragon). Stop the conflicting service and restart your web server to restore the standard domain without a port.
+          </div>
+        </div>
+      )}
       {domains.map((domain, index) => (
         <div key={index} className="flex items-center gap-2 group">
           <Globe className="w-4 h-4 text-gray-400 shrink-0" />

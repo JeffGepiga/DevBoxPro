@@ -1,14 +1,29 @@
 const path = require('path');
 const fs = require('fs-extra');
 
+const PROXY_PROJECT_TYPES = ['nodejs', 'python', 'go', 'rust'];
+
+function isProxyProject(project) {
+  return PROXY_PROJECT_TYPES.includes(project?.type);
+}
+
+function getProxyPort(project) {
+  if (project?.type === 'nodejs') return project.nodePort || project.appPort || 3000;
+  if (project?.type === 'python') return project.appPort || 8000;
+  return project?.appPort || 8080;
+}
+
 module.exports = {
   async createVirtualHost(project, phpFpmPort = null, targetVersion = null) {
     const webServer = project.webServer || this.configStore.get('settings.webServer', 'nginx');
-    const nodeBackendPort = project.nodePort || 3000;
+    if (webServer === 'none') {
+      return;
+    }
+    const backendPort = getProxyPort(project);
 
     if (webServer === 'nginx') {
-      if (project.type === 'nodejs') {
-        await this.createProxyNginxVhost(project, nodeBackendPort, targetVersion);
+      if (isProxyProject(project)) {
+        await this.createProxyNginxVhost(project, backendPort, targetVersion);
       } else {
         await this.createNginxVhost(project, phpFpmPort, targetVersion);
       }
@@ -35,8 +50,8 @@ module.exports = {
       return;
     }
 
-    const result = project.type === 'nodejs'
-      ? await this.createProxyApacheVhost(project, nodeBackendPort, targetVersion)
+    const result = isProxyProject(project)
+      ? await this.createProxyApacheVhost(project, backendPort, targetVersion)
       : await this.createApacheVhost(project, targetVersion);
     const proxied = await this.syncProjectLocalProxy(project);
     await this.ensureApacheListenConfig(project, result, targetVersion);
@@ -84,8 +99,8 @@ module.exports = {
 
       try {
         if (shouldCreateDirectApache) {
-          if (proj.type === 'nodejs') {
-            await this.createProxyApacheVhost(proj, proj.nodePort || 3000, targetApacheVersion);
+          if (isProxyProject(proj)) {
+            await this.createProxyApacheVhost(proj, getProxyPort(proj), targetApacheVersion);
           } else {
             await this.createApacheVhost(proj, targetApacheVersion);
           }
@@ -128,8 +143,8 @@ module.exports = {
 
       try {
         if (shouldCreateDirectNginx) {
-          if (proj.type === 'nodejs') {
-            await this.createProxyNginxVhost(proj, proj.nodePort || 3000, targetNginxVersion);
+          if (isProxyProject(proj)) {
+            await this.createProxyNginxVhost(proj, getProxyPort(proj), targetNginxVersion);
           } else {
             const running = this.runningProjects.get(proj.id);
             const phpFpmPort = running?.phpFpmPort || null;

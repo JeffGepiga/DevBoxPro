@@ -1,8 +1,9 @@
 {
-  "version": "1.1.9",
-  "lastUpdated": "2026-12-21",
+  "version": "1.1.11",
+  "lastUpdated": "2026-12-26",
   "php": {
     "versions": [
+      "8.6",
       "8.5",
       "8.4",
       "8.3",
@@ -12,6 +13,21 @@
       "7.4"
     ],
     "downloads": {
+      "8.6": {
+        "win": {
+          "url": "https://windows.php.net/downloads/releases/php-8.6.1-nts-Win32-vs18-x64.zip",
+          "filename": "php-8.6.1-nts-Win32-vs18-x64.zip"
+        },
+        "mac": {
+          "url": "builtin",
+          "note": "Install PHP 8.6 on macOS via Homebrew or another package manager. Automated macOS PHP archives are not currently bundled."
+        },
+        "linux": {
+          "url": "https://github.com/shivammathur/php-builder/releases/download/8.6/php_8.6%2Bubuntu24.04.tar.zst",
+          "filename": "php_8.6+ubuntu24.04.tar.zst"
+        },
+        "label": "Latest"
+      },
       "8.5": {
         "win": {
           "url": "https://windows.php.net/downloads/releases/php-8.5.14-nts-Win32-vs17-x64.zip",
@@ -25,7 +41,7 @@
           "url": "https://github.com/shivammathur/php-builder/releases/download/8.5/php_8.5%2Bubuntu24.04.tar.xz",
           "filename": "php_8.5+ubuntu24.04.tar.xz"
         },
-        "label": "Latest"
+        "label": "Active"
       },
       "8.4": {
         "win": {
@@ -896,6 +912,130 @@
           "filename": "memcached-1.6.36.tar.gz"
         },
         "label": "Latest"
+      }
+    }
+  },
+  "go": {
+    "versions": [
+      "1.27",
+      "1.26",
+      "1.25",
+      "1.24"
+    ],
+    "downloads": {
+      "1.27": {
+        "win": {
+          "url": "https://go.dev/dl/go1.27.5.windows-amd64.zip",
+          "filename": "go1.27.5.windows-amd64.zip"
+        },
+        "mac": {
+          "url": "https://go.dev/dl/go1.27.5.darwin-arm64.tar.gz",
+          "filename": "go1.27.5.darwin-arm64.tar.gz"
+        },
+        "linux": {
+          "url": "https://go.dev/dl/go1.27.5.linux-amd64.tar.gz",
+          "filename": "go1.27.5.linux-amd64.tar.gz"
+        },
+        "label": "Latest"
+      },
+      "1.26": {
+        "win": {
+          "url": "https://go.dev/dl/go1.26.12.windows-amd64.zip",
+          "filename": "go1.26.12.windows-amd64.zip"
+        },
+        "mac": {
+          "url": "https://go.dev/dl/go1.26.12.darwin-arm64.tar.gz",
+          "filename": "go1.26.12.darwin-arm64.tar.gz"
+        },
+        "linux": {
+          "url": "https://go.dev/dl/go1.26.12.linux-amd64.tar.gz",
+          "filename": "go1.26.12.linux-amd64.tar.gz"
+        },
+        "label": "Stable"
+      },
+      "1.25": {
+        "win": {
+          "url": "https://go.dev/dl/go1.25.14.windows-amd64.zip",
+          "filename": "go1.25.14.windows-amd64.zip"
+        },
+        "mac": {
+          "url": "https://go.dev/dl/go1.25.14.darwin-arm64.tar.gz",
+          "filename": "go1.25.14.darwin-arm64.tar.gz"
+        },
+        "linux": {
+          "url": "https://go.dev/dl/go1.25.14.linux-amd64.tar.gz",
+          "filename": "go1.25.14.linux-amd64.tar.gz"
+        },
+        "label": "Previous Stable"
+      },
+      "1.24": {
+        "win": {
+          "url": "https://go.dev/dl/go1.24.13.windows-amd64.zip",
+          "filename": "go1.24.13.windows-amd64.zip"
+        },
+        "mac": {
+          "url": "https://go.dev/dl/go1.24.13.darwin-arm64.tar.gz",
+          "filename": "go1.24.13.darwin-arm64.tar.gz"
+        },
+        "linux": {
+          "url": "https://go.dev/dl/go1.24.13.linux-amd64.tar.gz",
+          "filename": "go1.24.13.linux-amd64.tar.gz"
+        },
+        "label": "Legacy"
+      }
+    }
+  },
+  "rust": {
+    "versions": [
+      "1.101",
+      "1.100",
+      "1.99"
+    ],
+    "downloads": {
+      "1.101": {
+        "win": {
+          "url": "https://static.rust-lang.org/dist/rust-1.101.0-x86_64-pc-windows-gnu.tar.gz",
+          "filename": "rust-1.101.0-x86_64-pc-windows-gnu.tar.gz"
+        },
+        "mac": {
+          "url": "https://static.rust-lang.org/dist/rust-1.101.0-aarch64-apple-darwin.tar.gz",
+          "filename": "rust-1.101.0-aarch64-apple-darwin.tar.gz"
+        },
+        "linux": {
+          "url": "https://static.rust-lang.org/dist/rust-1.101.0-x86_64-unknown-linux-gnu.tar.gz",
+          "filename": "rust-1.101.0-x86_64-unknown-linux-gnu.tar.gz"
+        },
+        "label": "Latest"
+      },
+      "1.100": {
+        "win": {
+          "url": "https://static.rust-lang.org/dist/rust-1.100.0-x86_64-pc-windows-gnu.tar.gz",
+          "filename": "rust-1.100.0-x86_64-pc-windows-gnu.tar.gz"
+        },
+        "mac": {
+          "url": "https://static.rust-lang.org/dist/rust-1.100.0-aarch64-apple-darwin.tar.gz",
+          "filename": "rust-1.100.0-aarch64-apple-darwin.tar.gz"
+        },
+        "linux": {
+          "url": "https://static.rust-lang.org/dist/rust-1.100.0-x86_64-unknown-linux-gnu.tar.gz",
+          "filename": "rust-1.100.0-x86_64-unknown-linux-gnu.tar.gz"
+        },
+        "label": "Stable"
+      },
+      "1.99": {
+        "win": {
+          "url": "https://static.rust-lang.org/dist/rust-1.99.0-x86_64-pc-windows-gnu.tar.gz",
+          "filename": "rust-1.99.0-x86_64-pc-windows-gnu.tar.gz"
+        },
+        "mac": {
+          "url": "https://static.rust-lang.org/dist/rust-1.99.0-aarch64-apple-darwin.tar.gz",
+          "filename": "rust-1.99.0-aarch64-apple-darwin.tar.gz"
+        },
+        "linux": {
+          "url": "https://static.rust-lang.org/dist/rust-1.99.0-x86_64-unknown-linux-gnu.tar.gz",
+          "filename": "rust-1.99.0-x86_64-unknown-linux-gnu.tar.gz"
+        },
+        "label": "Previous Stable"
       }
     }
   }

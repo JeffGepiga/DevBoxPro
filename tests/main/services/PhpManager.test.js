@@ -61,6 +61,7 @@ describe('PhpManager', () => {
             expect(pm.supportedVersions).toContain('8.3');
             expect(pm.supportedVersions).toContain('7.4');
             expect(pm.supportedVersions).toContain('8.5');
+            expect(pm.supportedVersions).toContain('8.6');
         });
     });
 

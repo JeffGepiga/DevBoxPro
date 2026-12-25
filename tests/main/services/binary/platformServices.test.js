@@ -198,5 +198,30 @@ describe('binary/platformServices', () => {
     expect(ctx.getSqlitePath('3')).toBe(path.join('/resources', 'sqlite', '3', 'win', 'sqlite3.exe'));
     expect(ctx.getMinioPath()).toBe(path.join('/resources', 'minio', 'win', 'minio.exe'));
     expect(ctx.getMemcachedPath('1.6')).toBe(path.join('/resources', 'memcached', '1.6', 'win', 'memcached.exe'));
+    expect(ctx.getGoBinPath('1.27')).toBe(path.join('/resources', 'go', '1.27', 'win', 'bin'));
+    expect(ctx.getGoPath('1.27')).toBe(path.join('/resources', 'go', '1.27', 'win', 'bin', 'go.exe'));
+    expect(ctx.getRustBinPath('1.101')).toBe(path.join('/resources', 'rust', '1.101', 'win', 'bin'));
+    expect(ctx.getRustcPath('1.101')).toBe(path.join('/resources', 'rust', '1.101', 'win', 'bin', 'rustc.exe'));
+    expect(ctx.getCargoPath('1.101')).toBe(path.join('/resources', 'rust', '1.101', 'win', 'bin', 'cargo.exe'));
+  });
+
+  it('throws when Go or Rust download is unavailable for the current platform', async () => {
+    const ctx = makeContext({
+      downloads: {
+        go: {},
+        rust: {},
+      },
+    });
+
+    await expect(ctx.downloadGo('1.27')).rejects.toThrow('Go 1.27 not available for win');
+    await expect(ctx.downloadRust('1.101')).rejects.toThrow('Rust 1.101 not available for win');
+  });
+
+  it('returns unix executable names on mac/linux for Go and Rust path helpers', () => {
+    const ctx = makeContext({ getPlatform: vi.fn(() => 'mac') });
+
+    expect(ctx.getGoPath('1.27')).toBe(path.join('/resources', 'go', '1.27', 'mac', 'bin', 'go'));
+    expect(ctx.getRustcPath('1.101')).toBe(path.join('/resources', 'rust', '1.101', 'mac', 'bin', 'rustc'));
+    expect(ctx.getCargoPath('1.101')).toBe(path.join('/resources', 'rust', '1.101', 'mac', 'bin', 'cargo'));
   });
 });

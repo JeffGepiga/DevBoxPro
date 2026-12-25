@@ -437,6 +437,11 @@ module.exports = {
   },
 
   getProjectUrl(project) {
+    if (project?.webServer === 'none') {
+      const directPort = project.appPort || project.nodePort || (project.type === 'python' ? 8000 : 8080);
+      return `http://localhost:${directPort}`;
+    }
+
     const protocol = project.ssl ? 'https' : 'http';
     const domain = this.getProjectPrimaryDomain(project);
     const ports = this.getProjectLocalAccessPorts(project);

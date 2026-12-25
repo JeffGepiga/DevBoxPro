@@ -35,6 +35,7 @@ import {
   History,
 } from 'lucide-react';
 import clsx from 'clsx';
+import PageLoader from '../components/PageLoader';
 
 function Settings() {
   const { settings, refreshSettings } = useApp();
@@ -593,11 +594,7 @@ function CliSettings() {
     : [];
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <RefreshCw className="w-6 h-6 animate-spin text-gray-400" />
-      </div>
-    );
+    return <PageLoader label="Loading CLI settings..." className="min-h-[240px]" />;
   }
 
   return (

@@ -26,6 +26,10 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install renderer dependencies
+        working-directory: src/renderer
+        run: npm ci
+
       - name: Build Windows installer and portable exe
         run: npm run build:win
 

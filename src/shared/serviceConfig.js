@@ -8,7 +8,7 @@
 
 // Service version definitions - these are the versions we support downloading
 const SERVICE_VERSIONS = {
-  php: ['8.5', '8.4', '8.3', '8.2', '8.1', '8.0', '7.4'],
+  php: ['8.6', '8.5', '8.4', '8.3', '8.2', '8.1', '8.0', '7.4'],
   mysql: ['8.4', '8.0', '5.7'],
   mariadb: ['11.4', '10.11', '10.6'],
   redis: ['7.4', '7.2', '6.2'],
@@ -18,6 +18,8 @@ const SERVICE_VERSIONS = {
   // New services
   postgresql: ['17', '16', '15', '14'],
   python: ['3.13', '3.12', '3.11', '3.10'],
+  go: ['1.27', '1.26', '1.25', '1.24'],
+  rust: ['1.101', '1.100', '1.99'],
   mongodb: ['8.0', '7.0', '6.0'],
   sqlite: ['3'],        // Single version — embedded database
   minio: ['latest'],    // Single version — S3-compatible storage
@@ -135,6 +137,18 @@ const SERVICE_INFO = {
     name: 'Python',
     description: 'General-purpose programming language',
     color: 'yellow',
+    versioned: true,
+  },
+  go: {
+    name: 'Go',
+    description: 'Compiled systems and backend programming language',
+    color: 'cyan',
+    versioned: true,
+  },
+  rust: {
+    name: 'Rust',
+    description: 'Memory-safe systems programming language and Cargo toolchain',
+    color: 'orange',
     versioned: true,
   },
   mongodb: {

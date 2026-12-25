@@ -58,6 +58,18 @@ describe('binary/extraction', () => {
     });
   });
 
+  it('delegates .tar.zst archives to system tar extraction', async () => {
+    const extractTarZstSpy = vi.fn().mockResolvedValue(undefined);
+    const ctx = makeContext({
+      extractTarZstWithSystemTar: extractTarZstSpy,
+    });
+    vi.spyOn(fs, 'ensureDir').mockResolvedValue(undefined);
+
+    await ctx.extractArchive('php_8.6+ubuntu24.04.tar.zst', '/dest/path', 'dl-zst');
+
+    expect(extractTarZstSpy).toHaveBeenCalledWith('php_8.6+ubuntu24.04.tar.zst', '/dest/path');
+  });
+
   it('rejects zip archives that are actually HTML responses', async () => {
     const ctx = makeContext({
       validateZipFile: vi.fn().mockResolvedValue(false),

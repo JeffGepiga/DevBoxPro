@@ -6,13 +6,13 @@ import { readFileSync } from 'fs';
 
 // Read version from root package.json (single source of truth)
 const rootPackageJson = JSON.parse(
-  readFileSync(path.resolve(__dirname, '../../package.json'), 'utf-8')
+  readFileSync(path.resolve(import.meta.dirname, '../../package.json'), 'utf-8')
 );
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   base: './',
-  root: __dirname,
+  root: import.meta.dirname,
   define: {
     // Inject version at build time from package.json
     '__APP_VERSION__': JSON.stringify(rootPackageJson.version),
@@ -22,20 +22,26 @@ export default defineConfig({
     outDir: 'dist',
     emptyOutDir: true,
     chunkSizeWarningLimit: 600,
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          // Core React runtime
-          'vendor-react': ['react', 'react-dom', 'react-router-dom'],
-          // Icon library (large)
-          'vendor-icons': ['lucide-react'],
+        codeSplitting: {
+          groups: [
+            {
+              name: 'vendor-react',
+              test: /[\\/]node_modules[\\/](react|react-dom|react-router-dom|react-router)[\\/]/,
+            },
+            {
+              name: 'vendor-icons',
+              test: /[\\/]node_modules[\\/]lucide-react[\\/]/,
+            },
+          ],
         },
       },
     },
   },
   resolve: {
     alias: {
-      '@': path.resolve(__dirname, './src'),
+      '@': path.resolve(import.meta.dirname, './src'),
     },
   },
   server: {

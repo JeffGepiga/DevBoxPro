@@ -73,7 +73,7 @@ const resourcesRoot = process.env.DEVBOX_REAL_RESOURCES_PATH
 const platform = process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'mac' : 'linux';
 
 function resolveInstalledPhpVersion() {
-    const candidates = ['8.5', '8.4', '8.3', '8.2', '8.1'];
+    const candidates = ['8.6', '8.5', '8.4', '8.3', '8.2', '8.1'];
     for (const version of candidates) {
         const phpCgi = process.platform === 'win32' ? 'php-cgi.exe' : 'php-cgi';
         if (fs.existsSync(path.join(resourcesRoot, 'php', version, platform, phpCgi))) {

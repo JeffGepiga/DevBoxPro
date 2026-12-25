@@ -119,6 +119,25 @@ module.exports = {
     }
     await this.scanCustomVersions('python', installed.python, platform, platform === 'win' ? 'python.exe' : 'bin/python3');
 
+    installed.go = {};
+    for (const version of (this.versionMeta.go || [])) {
+      const goPath = path.join(this.resourcesPath, 'go', version, platform, 'bin');
+      const goExe = platform === 'win' ? 'go.exe' : 'go';
+      installed.go[version] = await fs.pathExists(path.join(goPath, goExe));
+    }
+    await this.scanCustomVersions('go', installed.go, platform, platform === 'win' ? 'bin/go.exe' : 'bin/go');
+
+    installed.rust = {};
+    for (const version of (this.versionMeta.rust || [])) {
+      const rustBinDir = path.join(this.resourcesPath, 'rust', version, platform, 'bin');
+      const rustcExe = platform === 'win' ? 'rustc.exe' : 'rustc';
+      const cargoExe = platform === 'win' ? 'cargo.exe' : 'cargo';
+      const hasRustc = await fs.pathExists(path.join(rustBinDir, rustcExe));
+      const hasCargo = await fs.pathExists(path.join(rustBinDir, cargoExe));
+      installed.rust[version] = hasRustc && hasCargo;
+    }
+    await this.scanCustomRustVersions(installed.rust, platform);
+
     installed.mongodb = {};
     for (const version of (this.versionMeta.mongodb || [])) {
       const mongoPath = path.join(this.resourcesPath, 'mongodb', version, platform, 'bin');
@@ -221,6 +240,31 @@ module.exports = {
       }
     } catch (error) {
       this.managers?.log?.systemWarn('Error scanning custom MongoDB versions', { error: error.message });
+    }
+  },
+
+  async scanCustomRustVersions(installedObj, platform) {
+    try {
+      const serviceDir = path.join(this.resourcesPath, 'rust');
+      if (!await fs.pathExists(serviceDir)) return;
+
+      const rustcExe = platform === 'win' ? 'rustc.exe' : 'rustc';
+      const cargoExe = platform === 'win' ? 'cargo.exe' : 'cargo';
+
+      const dirs = await fs.readdir(serviceDir);
+      for (const dir of dirs) {
+        if (installedObj[dir] !== undefined || dir === 'win' || dir === 'mac') continue;
+
+        const binDir = path.join(serviceDir, dir, platform, 'bin');
+        const hasRustc = await fs.pathExists(path.join(binDir, rustcExe));
+        const hasCargo = await fs.pathExists(path.join(binDir, cargoExe));
+
+        if (hasRustc && hasCargo) {
+          installedObj[dir] = true;
+        }
+      }
+    } catch (error) {
+      this.managers?.log?.systemWarn('Error scanning custom Rust versions', { error: error.message });
     }
   },
 

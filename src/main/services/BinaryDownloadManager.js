@@ -175,6 +175,8 @@ class BinaryDownloadManager {
       'git',
       'postgresql',
       'python',
+      'go',
+      'rust',
       'mongodb',
       'sqlite',
       'minio',

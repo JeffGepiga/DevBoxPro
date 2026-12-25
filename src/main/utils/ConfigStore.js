@@ -1,4 +1,5 @@
-const Store = require('electron-store');
+const StoreModule = require('electron-store');
+const Store = StoreModule.default || StoreModule;
 const path = require('path');
 const os = require('os');
 const fs = require('fs-extra');

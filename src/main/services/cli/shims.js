@@ -35,7 +35,7 @@ module.exports = {
 
   async removeDirectShims() {
     const cliPath = this.getCliPath();
-    const commands = ['php', 'node', 'npm', 'npx', 'composer', 'mysql', 'mysqldump', 'python', 'python3', 'pip', 'pip3'];
+    const commands = ['php', 'node', 'npm', 'npx', 'composer', 'mysql', 'mysqldump', 'python', 'python3', 'pip', 'pip3', 'go', 'gofmt', 'rustc', 'cargo'];
     const ext = process.platform === 'win32' ? '.cmd' : '';
 
     for (const cmd of commands) {
@@ -58,6 +58,8 @@ module.exports = {
     const defaultPhpVersion = this.getDefaultPhpVersion() || this.getFirstInstalledPhpVersion();
     const defaultNodeVersion = this.getDefaultNodeVersion() || this.getFirstInstalledNodeVersion();
     const defaultPythonVersion = this.getDefaultPythonVersion() || this.getFirstInstalledPythonVersion();
+    const defaultGoVersion = this.getDefaultGoVersion?.() || this.getFirstInstalledGoVersion?.() || '1.27';
+    const defaultRustVersion = this.getDefaultRustVersion?.() || this.getFirstInstalledRustVersion?.() || '1.101';
     const defaultMysqlInfo = this.getActiveMysqlInfo();
     const defaultMysqlType = defaultMysqlInfo.dbType;
     const defaultMysqlVersion = defaultMysqlInfo.version;
@@ -523,6 +525,106 @@ if exist "%PYTHON_SCRIPTS%\\pip.exe" (
 )
 `;
 
+    const goShim = `@echo off
+setlocal enabledelayedexpansion
+
+REM DevBox Pro Go Shim - Auto-detects project Go version
+set "DEVBOX_RESOURCES=${resourcesPath}"
+set "DEVBOX_PROJECTS=${projectsFilePath}"
+set "DEFAULT_GO=${defaultGoVersion}"
+set "CURRENT_DIR=%CD%"
+
+set "TEMP_PS=%TEMP%\\devbox_go_lookup.ps1"
+echo $ErrorActionPreference = 'SilentlyContinue' > "%TEMP_PS%"
+echo $p = Get-Content -Raw '%DEVBOX_PROJECTS%' ^| ConvertFrom-Json >> "%TEMP_PS%"
+echo $c = '%CURRENT_DIR%'.ToLower().Replace('/','\\') >> "%TEMP_PS%"
+echo $best = $null; $bestLen = 0 >> "%TEMP_PS%"
+echo foreach($x in $p.PSObject.Properties){ >> "%TEMP_PS%"
+echo   $k = $x.Name.ToLower().Replace('/','\\') >> "%TEMP_PS%"
+echo   if(($c -eq $k -or $c.StartsWith($k + '\\')) -and $k.Length -gt $bestLen){ $best = $x.Value; $bestLen = $k.Length } >> "%TEMP_PS%"
+echo } >> "%TEMP_PS%"
+echo if($best -and $best.services -and $best.services.goVersion){ $best.services.goVersion } >> "%TEMP_PS%"
+
+set "GO_VERSION="
+for /f "usebackq delims=" %%a in (\`powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP_PS%"\`) do (
+    if not "%%a"=="" set "GO_VERSION=%%a"
+)
+del "%TEMP_PS%" 2>nul
+
+if "%GO_VERSION%"=="" set "GO_VERSION=%DEFAULT_GO%"
+
+set "GO_ROOT=%DEVBOX_RESOURCES%\\go\\%GO_VERSION%\\win"
+set "GO_BIN=%GO_ROOT%\\bin"
+
+if exist "%GO_BIN%\\go.exe" (
+    set "GOROOT=%GO_ROOT%"
+    set "PATH=%GO_BIN%;%PATH%"
+    "%GO_BIN%\\go.exe" %*
+    exit /b %ERRORLEVEL%
+) else (
+    for /f "tokens=*" %%i in ('where go 2^>nul') do (
+        if /i not "%%~dpi"=="%~dp0" (
+            "%%i" %*
+            exit /b %ERRORLEVEL%
+        )
+    )
+    echo [DevBox Pro] Go %GO_VERSION% not found. Install it from the DevBox Pro Binaries page.
+    exit /b 1
+)
+`;
+
+    const gofmtShim = goShim.replace(/go\.exe/g, 'gofmt.exe').replace(/where go /g, 'where gofmt ').replace(/DevBox Pro Go Shim/g, 'DevBox Pro gofmt Shim');
+
+    const rustcShim = `@echo off
+setlocal enabledelayedexpansion
+
+REM DevBox Pro rustc Shim - Auto-detects project Rust version
+set "DEVBOX_RESOURCES=${resourcesPath}"
+set "DEVBOX_PROJECTS=${projectsFilePath}"
+set "DEFAULT_RUST=${defaultRustVersion}"
+set "CURRENT_DIR=%CD%"
+
+set "TEMP_PS=%TEMP%\\devbox_rust_lookup.ps1"
+echo $ErrorActionPreference = 'SilentlyContinue' > "%TEMP_PS%"
+echo $p = Get-Content -Raw '%DEVBOX_PROJECTS%' ^| ConvertFrom-Json >> "%TEMP_PS%"
+echo $c = '%CURRENT_DIR%'.ToLower().Replace('/','\\') >> "%TEMP_PS%"
+echo $best = $null; $bestLen = 0 >> "%TEMP_PS%"
+echo foreach($x in $p.PSObject.Properties){ >> "%TEMP_PS%"
+echo   $k = $x.Name.ToLower().Replace('/','\\') >> "%TEMP_PS%"
+echo   if(($c -eq $k -or $c.StartsWith($k + '\\')) -and $k.Length -gt $bestLen){ $best = $x.Value; $bestLen = $k.Length } >> "%TEMP_PS%"
+echo } >> "%TEMP_PS%"
+echo if($best -and $best.services -and $best.services.rustVersion){ $best.services.rustVersion } >> "%TEMP_PS%"
+
+set "RUST_VERSION="
+for /f "usebackq delims=" %%a in (\`powershell -NoProfile -ExecutionPolicy Bypass -File "%TEMP_PS%"\`) do (
+    if not "%%a"=="" set "RUST_VERSION=%%a"
+)
+del "%TEMP_PS%" 2>nul
+
+if "%RUST_VERSION%"=="" set "RUST_VERSION=%DEFAULT_RUST%"
+
+set "RUST_ROOT=%DEVBOX_RESOURCES%\\rust\\%RUST_VERSION%\\win"
+set "RUST_BIN=%RUST_ROOT%\\bin"
+set "CARGO_HOME=%RUST_ROOT%\\cargo-home"
+
+if exist "%RUST_BIN%\\rustc.exe" (
+    set "PATH=%RUST_BIN%;%CARGO_HOME%\\bin;%PATH%"
+    "%RUST_BIN%\\rustc.exe" %*
+    exit /b %ERRORLEVEL%
+) else (
+    for /f "tokens=*" %%i in ('where rustc 2^>nul') do (
+        if /i not "%%~dpi"=="%~dp0" (
+            "%%i" %*
+            exit /b %ERRORLEVEL%
+        )
+    )
+    echo [DevBox Pro] Rust %RUST_VERSION% not found. Install it from the DevBox Pro Binaries page.
+    exit /b 1
+)
+`;
+
+    const cargoShim = rustcShim.replace(/rustc\.exe/g, 'cargo.exe').replace(/where rustc /g, 'where cargo ').replace(/DevBox Pro rustc Shim/g, 'DevBox Pro cargo Shim');
+
     await fs.writeFile(path.join(cliPath, 'php.cmd'), phpShim, 'utf8');
     await fs.writeFile(path.join(cliPath, 'node.cmd'), nodeShim, 'utf8');
     await fs.writeFile(path.join(cliPath, 'npm.cmd'), npmShim, 'utf8');
@@ -532,6 +634,10 @@ if exist "%PYTHON_SCRIPTS%\\pip.exe" (
     await fs.writeFile(path.join(cliPath, 'mysqldump.cmd'), mysqldumpShim, 'utf8');
     await fs.writeFile(path.join(cliPath, 'python.cmd'), pythonShim, 'utf8');
     await fs.writeFile(path.join(cliPath, 'pip.cmd'), pipShim, 'utf8');
+    await fs.writeFile(path.join(cliPath, 'go.cmd'), goShim, 'utf8');
+    await fs.writeFile(path.join(cliPath, 'gofmt.cmd'), gofmtShim, 'utf8');
+    await fs.writeFile(path.join(cliPath, 'rustc.cmd'), rustcShim, 'utf8');
+    await fs.writeFile(path.join(cliPath, 'cargo.cmd'), cargoShim, 'utf8');
 
     return true;
   },
@@ -543,6 +649,8 @@ if exist "%PYTHON_SCRIPTS%\\pip.exe" (
     const defaultPhpVersion = this.getDefaultPhpVersion() || this.getFirstInstalledPhpVersion();
     const defaultNodeVersion = this.getDefaultNodeVersion() || this.getFirstInstalledNodeVersion();
     const defaultPythonVersion = this.getDefaultPythonVersion() || this.getFirstInstalledPythonVersion();
+    const defaultGoVersion = this.getDefaultGoVersion?.() || this.getFirstInstalledGoVersion?.() || '1.27';
+    const defaultRustVersion = this.getDefaultRustVersion?.() || this.getFirstInstalledRustVersion?.() || '1.101';
     const defaultMysqlInfo = this.getActiveMysqlInfo();
     const defaultMysqlType = defaultMysqlInfo.dbType;
     const defaultMysqlVersion = defaultMysqlInfo.version;
@@ -926,6 +1034,119 @@ fi
     await fs.chmod(path.join(cliPath, 'pip'), 0o755);
     await fs.writeFile(path.join(cliPath, 'pip3'), pipShim, 'utf8');
     await fs.chmod(path.join(cliPath, 'pip3'), 0o755);
+
+    const goUnixShim = `#!/bin/bash
+# DevBox Pro Go Shim - Auto-detects project Go version
+
+DEVBOX_RESOURCES="${resourcesPath}"
+DEVBOX_PROJECTS="${projectsFilePath}"
+DEFAULT_GO="${defaultGoVersion}"
+CURRENT_DIR="$(pwd)"
+
+GO_VERSION=""
+if [ -f "$DEVBOX_PROJECTS" ] && command -v python3 &> /dev/null; then
+    RESULT=$(python3 -c "
+import json, sys
+try:
+    with open('$DEVBOX_PROJECTS') as f:
+        projects = json.load(f)
+    cwd = '$CURRENT_DIR'
+    best_match = None
+    best_len = 0
+    for path, config in projects.items():
+        if (cwd == path or cwd.startswith(path + '/')) and len(path) > best_len:
+            gv = (config.get('services') or {}).get('goVersion')
+            if gv:
+                best_match = gv
+                best_len = len(path)
+    if best_match:
+        print('FOUND|' + best_match)
+except:
+    pass
+" 2>/dev/null)
+    if [[ "$RESULT" == FOUND* ]]; then
+        GO_VERSION="\${RESULT#FOUND|}"
+    fi
+fi
+
+[ -z "$GO_VERSION" ] && GO_VERSION="$DEFAULT_GO"
+
+GO_ROOT="$DEVBOX_RESOURCES/go/$GO_VERSION/${platform}"
+
+if [ -x "$GO_ROOT/bin/go" ]; then
+    export GOROOT="$GO_ROOT"
+    export PATH="$GO_ROOT/bin:$PATH"
+    exec "$GO_ROOT/bin/go" "$@"
+elif command -v go &> /dev/null; then
+    exec go "$@"
+else
+    echo "[DevBox Pro] Go $GO_VERSION not found. Install from Binaries page or set a default version."
+    exit 1
+fi
+`;
+
+    const gofmtUnixShim = goUnixShim.replace(/\/bin\/go"/g, '/bin/gofmt"').replace(/command -v go /g, 'command -v gofmt ').replace(/exec go /g, 'exec gofmt ').replace(/DevBox Pro Go Shim/g, 'DevBox Pro gofmt Shim');
+
+    const rustcUnixShim = `#!/bin/bash
+# DevBox Pro rustc Shim - Auto-detects project Rust version
+
+DEVBOX_RESOURCES="${resourcesPath}"
+DEVBOX_PROJECTS="${projectsFilePath}"
+DEFAULT_RUST="${defaultRustVersion}"
+CURRENT_DIR="$(pwd)"
+
+RUST_VERSION=""
+if [ -f "$DEVBOX_PROJECTS" ] && command -v python3 &> /dev/null; then
+    RESULT=$(python3 -c "
+import json, sys
+try:
+    with open('$DEVBOX_PROJECTS') as f:
+        projects = json.load(f)
+    cwd = '$CURRENT_DIR'
+    best_match = None
+    best_len = 0
+    for path, config in projects.items():
+        if (cwd == path or cwd.startswith(path + '/')) and len(path) > best_len:
+            rv = (config.get('services') or {}).get('rustVersion')
+            if rv:
+                best_match = rv
+                best_len = len(path)
+    if best_match:
+        print('FOUND|' + best_match)
+except:
+    pass
+" 2>/dev/null)
+    if [[ "$RESULT" == FOUND* ]]; then
+        RUST_VERSION="\${RESULT#FOUND|}"
+    fi
+fi
+
+[ -z "$RUST_VERSION" ] && RUST_VERSION="$DEFAULT_RUST"
+
+RUST_ROOT="$DEVBOX_RESOURCES/rust/$RUST_VERSION/${platform}"
+
+if [ -x "$RUST_ROOT/bin/rustc" ]; then
+    export CARGO_HOME="$RUST_ROOT/cargo-home"
+    export PATH="$RUST_ROOT/bin:$CARGO_HOME/bin:$PATH"
+    exec "$RUST_ROOT/bin/rustc" "$@"
+elif command -v rustc &> /dev/null; then
+    exec rustc "$@"
+else
+    echo "[DevBox Pro] Rust $RUST_VERSION not found. Install from Binaries page or set a default version."
+    exit 1
+fi
+`;
+
+    const cargoUnixShim = rustcUnixShim.replace(/\/bin\/rustc"/g, '/bin/cargo"').replace(/command -v rustc /g, 'command -v cargo ').replace(/exec rustc /g, 'exec cargo ').replace(/DevBox Pro rustc Shim/g, 'DevBox Pro cargo Shim');
+
+    await fs.writeFile(path.join(cliPath, 'go'), goUnixShim, 'utf8');
+    await fs.chmod(path.join(cliPath, 'go'), 0o755);
+    await fs.writeFile(path.join(cliPath, 'gofmt'), gofmtUnixShim, 'utf8');
+    await fs.chmod(path.join(cliPath, 'gofmt'), 0o755);
+    await fs.writeFile(path.join(cliPath, 'rustc'), rustcUnixShim, 'utf8');
+    await fs.chmod(path.join(cliPath, 'rustc'), 0o755);
+    await fs.writeFile(path.join(cliPath, 'cargo'), cargoUnixShim, 'utf8');
+    await fs.chmod(path.join(cliPath, 'cargo'), 0o755);
 
     return true;
   },

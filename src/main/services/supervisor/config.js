@@ -1,3 +1,6 @@
+const path = require('path');
+const fs = require('fs-extra');
+
 module.exports = {
   async addProcess(projectId, config) {
     const processConfig = {
@@ -34,6 +37,93 @@ module.exports = {
 
     this.configStore.set('projects', projects);
     return processConfig;
+  },
+
+  async updateProcess(projectId, originalName, config = {}) {
+    const projects = this.configStore.get('projects', []);
+    const projectIndex = projects.findIndex((project) => project.id === projectId);
+
+    if (projectIndex === -1) {
+      throw new Error('Project not found');
+    }
+
+    const processList = projects[projectIndex].supervisor?.processes || [];
+    const existingIndex = processList.findIndex((process) => process.name === originalName);
+
+    if (existingIndex === -1) {
+      throw new Error(`Process "${originalName}" not found`);
+    }
+
+    const existing = processList[existingIndex];
+    const nextName = String(config.name ?? existing.name ?? '').trim();
+    const nextCommand = String(config.command ?? existing.command ?? '').trim();
+    const parsedNumprocs = Number.parseInt(config.numprocs ?? existing.numprocs ?? 1, 10);
+    const nextNumprocs = Number.isFinite(parsedNumprocs) ? Math.min(10, Math.max(1, parsedNumprocs)) : 1;
+
+    if (!nextName) {
+      throw new Error('Process name is required');
+    }
+
+    if (!nextCommand) {
+      throw new Error('Process command is required');
+    }
+
+    if (nextName !== originalName && processList.some((process) => process.name === nextName)) {
+      throw new Error(`A process named "${nextName}" already exists`);
+    }
+
+    const wasRunning = this.getProcessStatus(projectId, originalName).isRunning;
+    if (wasRunning) {
+      await this.stopProcess(projectId, originalName);
+    }
+
+    // Re-read projects after stopProcess (which updates configStore status)
+    const latestProjects = this.configStore.get('projects', []);
+    const latestProjectIndex = latestProjects.findIndex((project) => project.id === projectId);
+    if (latestProjectIndex === -1) {
+      throw new Error('Project not found');
+    }
+
+    const latestList = latestProjects[latestProjectIndex].supervisor?.processes || [];
+    const latestProcessIndex = latestList.findIndex((process) => process.name === originalName);
+    if (latestProcessIndex === -1) {
+      throw new Error(`Process "${originalName}" not found`);
+    }
+
+    const updatedConfig = {
+      ...latestList[latestProcessIndex],
+      ...config,
+      name: nextName,
+      command: nextCommand,
+      numprocs: nextNumprocs,
+      autostart: config.autostart !== undefined ? config.autostart !== false : latestList[latestProcessIndex].autostart !== false,
+      autorestart: config.autorestart !== undefined ? config.autorestart !== false : latestList[latestProcessIndex].autorestart !== false,
+      status: 'stopped',
+      pid: null,
+      startedAt: null,
+    };
+
+    latestList[latestProcessIndex] = updatedConfig;
+    this.configStore.set('projects', latestProjects);
+
+    // Preserve log history when renaming a worker
+    if (nextName !== originalName && this.logsPath) {
+      const oldLogFile = path.join(this.logsPath, `${projectId}-${originalName}.log`);
+      const newLogFile = path.join(this.logsPath, `${projectId}-${nextName}.log`);
+      try {
+        if (await fs.pathExists(oldLogFile)) {
+          await fs.move(oldLogFile, newLogFile, { overwrite: true });
+        }
+      } catch (error) {
+        this.managers.log?.systemError('Error renaming worker log file', { error: error.message });
+      }
+    }
+
+    if (wasRunning) {
+      await this.startProcess(projectId, updatedConfig);
+    }
+
+    return updatedConfig;
   },
 
   async removeProcess(projectId, processName) {

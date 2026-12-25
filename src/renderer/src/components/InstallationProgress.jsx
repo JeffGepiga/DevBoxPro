@@ -15,12 +15,48 @@ function InstallationProgress({ isVisible, output, isComplete, hasError, onClose
       codeigniter: 'CodeIgniter',
       craft: 'Craft CMS',
       statamic: 'Statamic',
+      nodejs: 'Node.js',
+      python: 'Python',
+      go: 'Go',
+      rust: 'Rust',
       empty: 'PHP',
     };
     return labels[type] || type || 'Project';
   };
 
+  const getRuntimeFixHint = (type) => {
+    if (type === 'go') {
+      return {
+        text: 'Common fixes include: checking your internet connection, verifying the Go toolchain is installed, or running ',
+        command: 'go mod tidy',
+      };
+    }
+    if (type === 'rust') {
+      return {
+        text: 'Common fixes include: checking your internet connection, verifying Rust/Cargo is installed, or running ',
+        command: 'cargo build',
+      };
+    }
+    if (type === 'python') {
+      return {
+        text: 'Common fixes include: checking your internet connection, verifying Python/pip is installed, or running ',
+        command: 'pip install -r requirements.txt',
+      };
+    }
+    if (type === 'nodejs') {
+      return {
+        text: 'Common fixes include: checking your internet connection, verifying Node.js is installed, or running ',
+        command: 'npm install',
+      };
+    }
+    return {
+      text: 'Common fixes include: installing missing PHP extensions, checking your internet connection, or running ',
+      command: 'composer install',
+    };
+  };
+
   const typeLabel = getProjectTypeLabel(projectType);
+  const fixHint = getRuntimeFixHint(projectType);
 
   useEffect(() => {
     if (outputRef.current) {
@@ -97,9 +133,9 @@ function InstallationProgress({ isVisible, output, isComplete, hasError, onClose
         {isComplete && hasError && (
           <div className="px-6 py-3 bg-amber-50 dark:bg-amber-900/20 border-b border-amber-200 dark:border-amber-800">
             <p className="text-sm text-amber-800 dark:text-amber-200">
-              <strong>Don't worry!</strong> Your project "{projectName || 'project'}" has been created. 
+              <strong>Don't worry!</strong> Your project "{projectName || 'project'}" has been created.
               You can fix the issue manually by opening a terminal in the project folder and running the failed command again.
-              Common fixes include: installing missing PHP extensions, checking your internet connection, or running <code className="bg-amber-100 dark:bg-amber-800 px-1 rounded">composer install</code> manually.
+              {' '}{fixHint.text}<code className="bg-amber-100 dark:bg-amber-800 px-1 rounded">{fixHint.command}</code> manually.
             </p>
           </div>
         )}

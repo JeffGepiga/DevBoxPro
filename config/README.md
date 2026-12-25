@@ -6,7 +6,7 @@ This folder contains remote configuration files that can be updated without rele
 
 ### `binaries.json`
 Contains download URLs for all supported service binaries:
-- **PHP** versions (8.4, 8.3, 8.2, 8.1, 8.0, 7.4)
+- **PHP** versions (8.6, 8.5, 8.4, 8.3, 8.2, 8.1, 8.0, 7.4)
 - **MySQL** versions (8.4, 8.0, 5.7)
 - **MariaDB** versions (11.4, 10.11, 10.6)
 - **Redis** versions (7.4, 7.2, 6.2)
@@ -169,6 +169,7 @@ Before pushing changes:
 ## Version History
 
 ### binaries.json
+- `1.1.11` (2026-12-26): Added PHP 8.6 support (Windows VS18 and Linux `.tar.zst`)
 - `1.1.0` (2026-02-26): Added PHP 8.5 and Node.js 24; transitioned to dynamic version loading
 - `1.0.0` (2024-12-19): Initial release with all service binaries
 

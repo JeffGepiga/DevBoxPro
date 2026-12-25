@@ -109,8 +109,10 @@ module.exports = {
     const services = [];
 
     const webServer = project.webServer || 'nginx';
-    const webServerVersion = this.getEffectiveWebServerVersion(project, webServer);
-    services.push({ name: webServer, version: webServerVersion });
+    if (webServer !== 'none') {
+      const webServerVersion = this.getEffectiveWebServerVersion(project, webServer);
+      services.push({ name: webServer, version: webServerVersion });
+    }
 
     if (project.services?.mysql) {
       services.push({ name: 'mysql', version: project.services.mysqlVersion || '8.4' });

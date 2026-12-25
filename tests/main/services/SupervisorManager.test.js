@@ -155,6 +155,107 @@ describe('SupervisorManager', () => {
     });
 
     // ═══════════════════════════════════════════════════════════════════
+    // updateProcess()
+    // ═══════════════════════════════════════════════════════════════════
+
+    describe('updateProcess()', () => {
+        it('updates command and worker count for an existing stopped process', async () => {
+            const existingProcess = {
+                name: 'queue-worker',
+                command: 'php artisan queue:listen --typo',
+                numprocs: 1,
+                autostart: true,
+                autorestart: true,
+                status: 'stopped',
+                pid: null,
+                startedAt: null,
+            };
+            const proj = makeProject('p1', [existingProcess]);
+            mgr = createMgr([proj]);
+
+            const updated = await mgr.updateProcess('p1', 'queue-worker', {
+                name: 'queue-worker',
+                command: 'php artisan queue:work --tries=3',
+                numprocs: 2,
+            });
+
+            expect(updated.command).toBe('php artisan queue:work --tries=3');
+            expect(updated.numprocs).toBe(2);
+            expect(proj.supervisor.processes[0].command).toBe('php artisan queue:work --tries=3');
+        });
+
+        it('renames process and moves existing log file', async () => {
+            const existingProcess = {
+                name: 'old-worker',
+                command: 'php artisan queue:work',
+                numprocs: 1,
+                status: 'stopped',
+                pid: null,
+                startedAt: null,
+            };
+            const proj = makeProject('p1', [existingProcess]);
+            mgr = createMgr([proj]);
+
+            const oldLog = path.join(tmpDir, 'p1-old-worker.log');
+            const newLog = path.join(tmpDir, 'p1-new-worker.log');
+            await fs.writeFile(oldLog, 'previous log line\n');
+
+            const updated = await mgr.updateProcess('p1', 'old-worker', {
+                name: 'new-worker',
+                command: 'php artisan queue:work --queue=emails',
+            });
+
+            expect(updated.name).toBe('new-worker');
+            expect(await fs.pathExists(oldLog)).toBe(false);
+            expect(await fs.pathExists(newLog)).toBe(true);
+        });
+
+        it('throws when renaming to an existing process name', async () => {
+            const proj = makeProject('p1', [
+                { name: 'w1', command: 'cmd1', status: 'stopped' },
+                { name: 'w2', command: 'cmd2', status: 'stopped' },
+            ]);
+            mgr = createMgr([proj]);
+
+            await expect(mgr.updateProcess('p1', 'w1', { name: 'w2', command: 'cmd1' }))
+                .rejects.toThrow('already exists');
+        });
+
+        it('stops and restarts the process if it was running', async () => {
+            const existingProcess = {
+                name: 'queue-worker',
+                command: 'php artisan queue:work',
+                numprocs: 1,
+                status: 'running',
+                pid: 999,
+                startedAt: null,
+            };
+            const proj = makeProject('p1', [existingProcess]);
+            mgr = createMgr([proj]);
+            mgr.processes.set('p1', new Map([
+                ['queue-worker', {
+                    config: existingProcess,
+                    instances: [{ pid: 999, process: {}, name: 'queue-worker' }],
+                    startedAt: new Date(),
+                }],
+            ]));
+            const startSpy = vi.spyOn(mgr, 'startProcess').mockResolvedValue({ success: true, instances: 1 });
+
+            await mgr.updateProcess('p1', 'queue-worker', {
+                name: 'queue-worker',
+                command: 'php artisan queue:work --timeout=120',
+                numprocs: 1,
+            });
+
+            expect(mockTreeKill).toHaveBeenCalledWith(999, 'SIGTERM', expect.any(Function));
+            expect(startSpy).toHaveBeenCalledWith('p1', expect.objectContaining({
+                name: 'queue-worker',
+                command: 'php artisan queue:work --timeout=120',
+            }));
+        });
+    });
+
+    // ═══════════════════════════════════════════════════════════════════
     // stopProcess() / stopAllProcesses()
     // ═══════════════════════════════════════════════════════════════════
 
@@ -303,6 +404,27 @@ describe('SupervisorManager', () => {
             mgr.logsPath = null;
             expect(() => mgr.logOutput('p1', 'worker', 'test\n', 'stdout')).not.toThrow();
         });
+
+        it('strips ANSI escape codes and control characters before writing and emitting', () => {
+            mgr = createMgr([]);
+            const send = vi.fn();
+            mgr.mainWindow = { webContents: { send } };
+
+            const raw = '\x1b[37;44m INFO \x1b[39;49m Processing jobs from the \x1b[1m[dtr]\x1b[22m queue.\r\n';
+            mgr.logOutput('p1', 'queue-worker', raw, 'stdout');
+
+            const logFile = path.join(tmpDir, 'p1-queue-worker.log');
+            const content = require('fs').readFileSync(logFile, 'utf-8');
+            expect(content).toContain(' INFO  Processing jobs from the [dtr] queue.');
+            expect(content).not.toContain('\x1b');
+            expect(content).not.toContain('[37;44m');
+
+            expect(send).toHaveBeenCalledWith('supervisor:output', expect.objectContaining({
+                projectId: 'p1',
+                processName: 'queue-worker',
+                output: ' INFO  Processing jobs from the [dtr] queue.\n',
+            }));
+        });
     });
 
     describe('getWorkerLogs()', () => {
@@ -328,6 +450,20 @@ describe('SupervisorManager', () => {
             const result = await mgr.getWorkerLogs('p1', 'worker', 3);
             expect(result).toHaveLength(3);
             expect(result[result.length - 1]).toContain('Line 9');
+        });
+
+        it('strips ANSI escape sequences from pre-existing log files', async () => {
+            mgr = createMgr([]);
+            const logFile = path.join(tmpDir, 'p1-queue-worker.log');
+            await fs.writeFile(
+                logFile,
+                '[2026-12-25T16:31:18.789Z] [OUT] \x1b[37;44m INFO \x1b[39;49m Processing jobs from the \x1b[1m[dtr]\x1b[22m queue.\n'
+            );
+
+            const result = await mgr.getWorkerLogs('p1', 'queue-worker', 200);
+            expect(result).toEqual([
+                '[2026-12-25T16:31:18.789Z] [OUT]  INFO  Processing jobs from the [dtr] queue.',
+            ]);
         });
     });
 

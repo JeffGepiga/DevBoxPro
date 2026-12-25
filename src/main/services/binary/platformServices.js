@@ -521,4 +521,330 @@ module.exports = {
     const memcachedExe = platform === 'win' ? 'memcached.exe' : 'memcached';
     return path.join(memcachedDir, memcachedExe);
   },
+
+  async downloadGo(version = '1.27') {
+    const id = `go-${version}`;
+    const platform = this.getPlatform();
+    const downloadInfo = this.downloads.go?.[version]?.[platform];
+
+    if (!downloadInfo) {
+      throw new Error(`Go ${version} not available for ${platform}`);
+    }
+
+    try {
+      this.emitProgress(id, { status: 'starting', progress: 0 });
+
+      const downloadPath = path.join(this.resourcesPath, 'downloads', downloadInfo.filename);
+      const extractPath = path.join(this.resourcesPath, 'go', version, platform);
+
+      await fs.remove(extractPath);
+      await fs.ensureDir(extractPath);
+
+      await this.downloadFile(downloadInfo.url, downloadPath, id);
+      await this.checkCancelled(id, downloadPath);
+      await this.extractArchive(downloadPath, extractPath, id);
+
+      // Go Windows ZIP extracts a nested "go/" folder; flatten it if present
+      const nestedGoDir = path.join(extractPath, 'go');
+      if (await fs.pathExists(nestedGoDir)) {
+        const stat = await fs.stat(nestedGoDir);
+        if (stat.isDirectory()) {
+          const files = await fs.readdir(nestedGoDir);
+          for (const file of files) {
+            await fs.move(path.join(nestedGoDir, file), path.join(extractPath, file), { overwrite: true });
+          }
+          await fs.remove(nestedGoDir);
+        }
+      }
+
+      const goExe = platform === 'win' ? 'go.exe' : 'go';
+      if (!await fs.pathExists(path.join(extractPath, 'bin', goExe))) {
+        await fs.remove(extractPath);
+        throw new Error(`Go ${version} installation is incomplete after extraction. Please try downloading it again.`);
+      }
+
+      await this.setupGoEnvironment(version, extractPath);
+      await fs.remove(downloadPath);
+
+      this.emitProgress(id, { status: 'completed', progress: 100 });
+      return {
+        success: true,
+        version,
+        path: extractPath,
+      };
+    } catch (error) {
+      if (error.cancelled) {
+        return { success: false, cancelled: true };
+      }
+      this.managers?.log?.systemError(`Failed to download Go ${version}`, { error: error.message });
+      this.emitProgress(id, { status: 'error', error: error.message });
+      throw error;
+    }
+  },
+
+  async setupGoEnvironment(version, goPath) {
+    const platform = this.getPlatform();
+    const binDir = path.join(this.resourcesPath, 'bin');
+    await fs.ensureDir(binDir);
+
+    if (platform === 'win') {
+      const goExe = path.join(goPath, 'bin', 'go.exe');
+      const gofmtExe = path.join(goPath, 'bin', 'gofmt.exe');
+
+      const goBat = `@echo off\nset "GOROOT=${goPath}"\n"${goExe}" %*`;
+      const gofmtBat = `@echo off\nset "GOROOT=${goPath}"\n"${gofmtExe}" %*`;
+
+      await fs.writeFile(path.join(binDir, `go${version}.cmd`), goBat);
+      await fs.writeFile(path.join(binDir, `gofmt${version}.cmd`), gofmtBat);
+      return;
+    }
+
+    const goBin = path.join(goPath, 'bin', 'go');
+    const gofmtBin = path.join(goPath, 'bin', 'gofmt');
+
+    try {
+      await fs.chmod(goBin, 0o755);
+      if (await fs.pathExists(gofmtBin)) {
+        await fs.chmod(gofmtBin, 0o755);
+      }
+      await fs.symlink(goBin, path.join(binDir, `go${version}`));
+      await fs.symlink(gofmtBin, path.join(binDir, `gofmt${version}`));
+    } catch {
+      // Ignore existing symlink errors
+    }
+  },
+
+  getGoBinPath(version = '1.27') {
+    const platform = this.getPlatform();
+    return path.join(this.resourcesPath, 'go', version, platform, 'bin');
+  },
+
+  getGoPath(version = '1.27') {
+    const platform = this.getPlatform();
+    const goExe = platform === 'win' ? 'go.exe' : 'go';
+    return path.join(this.getGoBinPath(version), goExe);
+  },
+
+  async downloadRust(version = '1.101') {
+    const id = `rust-${version}`;
+    const platform = this.getPlatform();
+    const downloadInfo = this.downloads.rust?.[version]?.[platform];
+
+    if (!downloadInfo) {
+      throw new Error(`Rust ${version} not available for ${platform}`);
+    }
+
+    try {
+      this.emitProgress(id, { status: 'starting', progress: 0 });
+
+      const downloadPath = path.join(this.resourcesPath, 'downloads', downloadInfo.filename);
+      const extractPath = path.join(this.resourcesPath, 'rust', version, platform);
+
+      await fs.remove(extractPath);
+      await fs.ensureDir(extractPath);
+
+      await this.downloadFile(downloadInfo.url, downloadPath, id);
+      await this.checkCancelled(id, downloadPath);
+      await this.extractArchive(downloadPath, extractPath, id, {
+        strip: 1,
+        // Skip rust-docs (~20,000+ offline HTML files) which slows down Windows NTFS extraction drastically
+        filter: (entryPath) => !/(^|\/)rust-docs(\/|$)/.test(String(entryPath).replace(/\\/g, '/')),
+      });
+
+      this.emitProgress(id, { status: 'extracting', progress: 95, message: 'Organizing Rust toolchain...' });
+      await this.normalizeRustToolchainStructure(extractPath);
+
+      const rustcExe = platform === 'win' ? 'rustc.exe' : 'rustc';
+      const cargoExe = platform === 'win' ? 'cargo.exe' : 'cargo';
+      const hasRustc = await fs.pathExists(path.join(extractPath, 'bin', rustcExe));
+      const hasCargo = await fs.pathExists(path.join(extractPath, 'bin', cargoExe));
+
+      if (!hasRustc || !hasCargo) {
+        await fs.remove(extractPath);
+        throw new Error(`Rust ${version} installation is incomplete after extraction (missing rustc or cargo). Please try downloading it again.`);
+      }
+
+      await this.setupRustEnvironment(version, extractPath);
+      await fs.remove(downloadPath);
+
+      this.emitProgress(id, { status: 'completed', progress: 100 });
+      return {
+        success: true,
+        version,
+        path: extractPath,
+      };
+    } catch (error) {
+      if (error.cancelled) {
+        return { success: false, cancelled: true };
+      }
+      this.managers?.log?.systemError(`Failed to download Rust ${version}`, { error: error.message });
+      this.emitProgress(id, { status: 'error', error: error.message });
+      throw error;
+    }
+  },
+
+  async normalizeRustToolchainStructure(extractPath) {
+    // If there is a single top-level rust-* directory (e.g. from a ZIP import), unwrap it first
+    const topEntries = await fs.readdir(extractPath);
+    if (topEntries.length === 1) {
+      const singlePath = path.join(extractPath, topEntries[0]);
+      const stat = await fs.stat(singlePath).catch(() => null);
+      if (stat && stat.isDirectory() && topEntries[0] !== 'bin') {
+        const innerEntries = await fs.readdir(singlePath);
+        for (const item of innerEntries) {
+          await fs.move(path.join(singlePath, item), path.join(extractPath, item), { overwrite: true });
+        }
+        await fs.remove(singlePath);
+      }
+    }
+
+    // Official Rust standalone tarballs contain a "components" file listing subdirectories
+    // (rustc, cargo, rust-std-*, rust-mingw, clippy-preview, rustfmt-preview, etc.).
+    // Merge each component's payload into extractPath so bin/, lib/, libexec/, share/ form a valid sysroot.
+    const componentsFile = path.join(extractPath, 'components');
+    let componentNames = [];
+
+    if (await fs.pathExists(componentsFile)) {
+      const content = await fs.readFile(componentsFile, 'utf8');
+      componentNames = content
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean);
+    } else {
+      // Fallback: detect standard Rust component folders if components manifest is absent
+      const currentEntries = await fs.readdir(extractPath);
+      const knownPrefixes = ['rustc', 'cargo', 'rust-std-', 'rust-mingw', 'clippy', 'rustfmt', 'rust-analyzer'];
+      for (const entry of currentEntries) {
+        if (knownPrefixes.some((prefix) => entry === prefix || entry.startsWith(prefix))) {
+          const full = path.join(extractPath, entry);
+          const stat = await fs.stat(full).catch(() => null);
+          if (stat && stat.isDirectory()) {
+            componentNames.push(entry);
+          }
+        }
+      }
+    }
+
+    if (componentNames.length === 0) {
+      return;
+    }
+
+    const mergeDirFast = async (srcDir, destDir) => {
+      if (!await fs.pathExists(destDir)) {
+        await fs.move(srcDir, destDir, { overwrite: true });
+        return;
+      }
+
+      const entries = await fs.readdir(srcDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.name === 'manifest.in') continue;
+        const src = path.join(srcDir, entry.name);
+        const dest = path.join(destDir, entry.name);
+        if (entry.isDirectory()) {
+          await mergeDirFast(src, dest);
+        } else {
+          await fs.move(src, dest, { overwrite: true });
+        }
+      }
+    };
+
+    for (const component of componentNames) {
+      const componentDir = path.join(extractPath, component);
+      if (!await fs.pathExists(componentDir)) {
+        continue;
+      }
+
+      if (component === 'rust-docs' || component.startsWith('rust-docs-')) {
+        await fs.remove(componentDir);
+        continue;
+      }
+
+      const stat = await fs.stat(componentDir).catch(() => null);
+      if (!stat || !stat.isDirectory()) {
+        continue;
+      }
+
+      const subEntries = await fs.readdir(componentDir, { withFileTypes: true });
+      for (const subEntry of subEntries) {
+        if (subEntry.name === 'manifest.in') {
+          continue;
+        }
+        const src = path.join(componentDir, subEntry.name);
+        const dest = path.join(extractPath, subEntry.name);
+        if (subEntry.isDirectory()) {
+          await mergeDirFast(src, dest);
+        } else {
+          await fs.move(src, dest, { overwrite: true });
+        }
+      }
+
+      await fs.remove(componentDir);
+    }
+
+    // Clean up installer metadata files
+    for (const installerFile of ['components', 'install.sh', 'rust-installer-version']) {
+      const filePath = path.join(extractPath, installerFile);
+      if (await fs.pathExists(filePath)) {
+        await fs.remove(filePath).catch(() => {});
+      }
+    }
+  },
+
+  async setupRustEnvironment(version, rustPath) {
+    const platform = this.getPlatform();
+    const binDir = path.join(this.resourcesPath, 'bin');
+    await fs.ensureDir(binDir);
+
+    const cargoHome = path.join(rustPath, 'cargo-home');
+    await fs.ensureDir(cargoHome);
+
+    if (platform === 'win') {
+      const rustcExe = path.join(rustPath, 'bin', 'rustc.exe');
+      const cargoExe = path.join(rustPath, 'bin', 'cargo.exe');
+      const rustfmtExe = path.join(rustPath, 'bin', 'rustfmt.exe');
+
+      const makeBat = (exePath) => `@echo off\nset "CARGO_HOME=${cargoHome}"\nset "PATH=${path.join(rustPath, 'bin')};${path.join(cargoHome, 'bin')};%PATH%"\n"${exePath}" %*`;
+
+      await fs.writeFile(path.join(binDir, `rustc${version}.cmd`), makeBat(rustcExe));
+      await fs.writeFile(path.join(binDir, `cargo${version}.cmd`), makeBat(cargoExe));
+      if (await fs.pathExists(rustfmtExe)) {
+        await fs.writeFile(path.join(binDir, `rustfmt${version}.cmd`), makeBat(rustfmtExe));
+      }
+      return;
+    }
+
+    const rustcBin = path.join(rustPath, 'bin', 'rustc');
+    const cargoBin = path.join(rustPath, 'bin', 'cargo');
+    const rustfmtBin = path.join(rustPath, 'bin', 'rustfmt');
+
+    try {
+      await fs.chmod(rustcBin, 0o755);
+      await fs.chmod(cargoBin, 0o755);
+      await fs.symlink(rustcBin, path.join(binDir, `rustc${version}`));
+      await fs.symlink(cargoBin, path.join(binDir, `cargo${version}`));
+      if (await fs.pathExists(rustfmtBin)) {
+        await fs.chmod(rustfmtBin, 0o755);
+        await fs.symlink(rustfmtBin, path.join(binDir, `rustfmt${version}`));
+      }
+    } catch {
+      // Ignore existing symlink errors
+    }
+  },
+
+  getRustBinPath(version = '1.101') {
+    const platform = this.getPlatform();
+    return path.join(this.resourcesPath, 'rust', version, platform, 'bin');
+  },
+
+  getRustcPath(version = '1.101') {
+    const platform = this.getPlatform();
+    const rustcExe = platform === 'win' ? 'rustc.exe' : 'rustc';
+    return path.join(this.getRustBinPath(version), rustcExe);
+  },
+
+  getCargoPath(version = '1.101') {
+    const platform = this.getPlatform();
+    const cargoExe = platform === 'win' ? 'cargo.exe' : 'cargo';
+    return path.join(this.getRustBinPath(version), cargoExe);
+  },
 };

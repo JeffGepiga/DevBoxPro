@@ -37,10 +37,17 @@ export default defineConfig({
                     environment: 'jsdom',
                     globals: true,
                     setupFiles: ['tests/renderer/setup.js'],
+                    server: {
+                        deps: {
+                            inline: [/lucide-react/],
+                        },
+                    },
                 },
                 resolve: {
+                    dedupe: ['react', 'react-dom'],
                     alias: {
                         '@': path.resolve(__dirname, 'src/renderer/src'),
+                        'lucide-react': path.resolve(__dirname, 'src/renderer/node_modules/lucide-react/dist/esm/lucide-react.mjs'),
                         'react': path.resolve(__dirname, 'node_modules/react'),
                         'react-dom': path.resolve(__dirname, 'node_modules/react-dom'),
                         'react-router-dom': path.resolve(__dirname, 'node_modules/react-router-dom'),

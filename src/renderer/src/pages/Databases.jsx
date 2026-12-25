@@ -21,6 +21,7 @@ import {
 import clsx from 'clsx';
 import { useApp } from '../context/AppContext';
 import { useModal } from '../context/ModalContext';
+import PageLoader from '../components/PageLoader';
 
 function Databases() {
   const { databaseOperations, removeDatabaseOperation, cancelDatabaseOperation, projects } = useApp();
@@ -496,11 +497,7 @@ function Databases() {
     : 'No database installed';
 
   if (loading && !binariesStatus) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
-      </div>
-    );
+    return <PageLoader label="Loading databases..." />;
   }
 
   return (

@@ -9,17 +9,34 @@
 
 **Run legacy and modern PHP and Node.js apps side by side with isolated runtimes, bundled services, and zero Docker setup.**
 
-Maintaining an old PHP 7.4 project while building a new Laravel 11 app on PHP 8.5? Running a Next.js frontend alongside a PHP backend? DevBox Pro is built for exactly that workflow. It lets you run multiple PHP, Node.js, database, and web server versions at the same time, with per-project configuration, automatic local domains, compatibility warnings, and bundled tooling.
+Maintaining an old PHP 7.4 project while building a new Laravel 11 app on PHP 8.6? Running a Next.js frontend alongside a PHP backend? DevBox Pro is built for exactly that workflow. It lets you run multiple PHP, Node.js, database, and web server versions at the same time, with per-project configuration, automatic local domains, compatibility warnings, and bundled tooling.
 
-DevBox Pro is an Electron desktop app with a React renderer and a Node.js main process. It manages PHP, Node.js, MySQL, MariaDB, Redis, Nginx, Apache, PostgreSQL, MongoDB, MinIO, Memcached, Mailpit, phpMyAdmin, Composer, Git, and more from one local interface.
+DevBox Pro is an Electron desktop app with a React renderer and a Node.js main process. It manages PHP, Node.js, Python, Go, Rust, MySQL, MariaDB, Redis, Nginx, Apache, PostgreSQL, MongoDB, MinIO, Memcached, Mailpit, phpMyAdmin, Composer, Git, and more from one local interface.
 
-> **Version 1.0.8:** Introduces first-class **Production Mode** support with OPcache optimization, hardened web server security headers, resilient queue workers, safe in-place binary upgrades, and native **Windows Task Scheduler** integration for reliable production server deployment on Windows clients.
+> **Version 1.0.9:** Adds multi-version **Go** and **Rust** programming language binaries with isolated toolchains (`GOROOT` / `CARGO_HOME`), direct terminal shims (`go`, `gofmt`, `rustc`, `cargo`), safe in-place upgrades, enhanced Binary Manager progress tracking (speed, ETA, inline retry/cancel), hardened services, and main-process optimizations.
 >
 > DevBox Pro provides two operation profiles: **Local Mode** for active debugging, hot reload, and development agility; and **Production Mode** for high performance, hardened security, and unattended background service and scheduler reliability.
 
 ---
 
-## 🆕 What's New in v1.0.8
+## 🆕 What's New in v1.0.9
+
+### 🐹 Go Programming Language Binaries
+- **Multi-Version Support**: Install and manage **Go 1.24, 1.25, 1.26, and 1.27** side by side from **Binary Manager → Language**.
+- **Isolated `GOROOT` & CLI Shims**: Automatic `GOROOT` setup, direct `go` and `gofmt` terminal shims, custom `.zip`/`.tar.gz` imports, and safe in-place updates preserving `go.env`.
+
+### 🦀 Rust Programming Language & Cargo Binaries
+- **Standalone Multi-Version Toolchains**: Install and manage **Rust 1.99, 1.100, and 1.101** (`rustc`, `cargo`, `rustfmt`, `rust-std`) from **Binary Manager → Language**.
+- **Portable Windows Setup**: Bundles `rust-mingw` (`x86_64-pc-windows-gnu`) so Rust compiles out of the box on Windows without requiring Visual Studio Build Tools.
+- **Isolated `CARGO_HOME` & CLI Shims**: Per-version `CARGO_HOME` isolation, direct `rustc` and `cargo` terminal shims, custom archive imports, and safe in-place updates preserving `cargo-home/` tools and `config.toml`.
+
+### 📦 Binary Manager UX & Service Hardening
+- **Enhanced Download Progress**: Live download speed, ETA, collapsed card progress indicators, and inline retry/cancel/dismiss controls.
+- **Hardened Services & Optimized Core**: Improved service lifecycle reliability and streamlined main-process IPC handlers.
+
+---
+
+## 🆕 Highlights from v1.0.8
 
 ### 🚀 Production Mode Support
 - **Dual Environment Profiles**: Switch between **Local Mode** (interactive debugging, detailed errors, single queue worker) and **Production Mode** (optimized performance, hardened security, multi-worker) globally or per project.
@@ -59,7 +76,7 @@ DevBox Pro is an Electron desktop app with a React renderer and a Node.js main p
 ## ✨ Features
 
 ### 🐘 Multi-PHP Version Support
-- **PHP 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5** - Run multiple versions side by side
+- **PHP 7.4, 8.0, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6** - Run multiple versions side by side
 - Per-project PHP version selection with compatibility validation
 - Easy extension management per version with php.ini editor
 - Pre-configured for optimal performance
@@ -91,6 +108,8 @@ DevBox Pro is an Electron desktop app with a React renderer and a Node.js main p
 | **phpMyAdmin** | Latest | Web-based database management |
 | **Node.js** | 16, 18, 20, 22, 24 (LTS) | JavaScript runtime for projects & tooling |
 | **Python** | 3.10, 3.11, 3.12, 3.13 | Runtime for project tooling and workers |
+| **Go** | 1.24, 1.25, 1.26, 1.27 | Compiled systems & backend programming language (`go`, `gofmt`) |
+| **Rust** | 1.99, 1.100, 1.101 | Memory-safe systems language & Cargo toolchain (`rustc`, `cargo`, `rustfmt`) |
 | **SQLite** | 3 | Embedded database runtime |
 | **Composer** | Latest | PHP dependency manager |
 
@@ -127,7 +146,7 @@ DevBox Pro is an Electron desktop app with a React renderer and a Node.js main p
 ### 🔧 Binary Manager & Safe In-Place Updates
 - **Download individual components** - Only install what you need
 - **Multi-version management** - Keep multiple versions installed side by side
-- **Safe in-place upgrades** - Update packages (PHP, Node.js, Python, MySQL, MariaDB) while preserving custom `php.ini` configs, custom extensions, and npm packages
+- **Safe in-place upgrades** - Update packages (PHP, Node.js, Python, Go, Rust, MySQL, MariaDB) while preserving custom `php.ini` configs, custom extensions, npm packages, `go.env`, and `cargo-home/` tools
 - **Zero-lock process management** - Automatically stops conflicting project workers and background services (like phpMyAdmin), terminating lingering file locks to prevent `EPERM` errors on Windows, and auto-restarting them post-update
 - **Import custom binaries** - Use your own compiled versions
 - **Remote definitions** - Binary metadata and compatibility rules can be updated without shipping a new app build
@@ -140,7 +159,7 @@ DevBox Pro is an Electron desktop app with a React renderer and a Node.js main p
 - **Version tracking** - Only download when updates are available
 
 ### 💻 Terminal Commands
-- **Direct command access** - Use `php`, `npm`, `node`, `composer`, `mysql`, `mysqldump`, and related tools directly from any terminal
+- **Direct command access** - Use `php`, `npm`, `node`, `composer`, `mysql`, `mysqldump`, `python`, `go`, `gofmt`, `rustc`, `cargo`, and related tools directly from any terminal
 - **Automatic version detection** - Detects your project and uses the correct PHP/Node.js version
 - **Works everywhere** - VS Code, Windows Terminal, PowerShell, or any terminal emulator
 - **No prefix needed** - Just run `php artisan migrate` instead of complex paths
@@ -177,9 +196,9 @@ DevBox Pro is an Electron desktop app with a React renderer and a Node.js main p
 
 ### Installation
 
-1. **Download** the latest release for your platform:
-  - Windows: `DevBox-Pro-Setup-1.0.8.exe`
-  - macOS: `DevBox-Pro-1.0.8.dmg`
+1. **Download** the latest Windows release:
+  - Installer (recommended): `DevBox-Pro-Setup-1.0.9.exe`
+  - Portable: `DevBox-Pro-1.0.9.exe`
 
 2. **Install** the application
   - Windows installer builds silently install or repair the Microsoft Visual C++ Redistributable when `vcredist/VC_redist.x64.exe` is bundled with the release
@@ -211,7 +230,7 @@ DevBox Pro is an Electron desktop app with a React renderer and a Node.js main p
 
 ### Using Terminal Commands
 
-DevBox Pro lets you use `php`, `npm`, `node`, `composer`, `mysql`, and `mysqldump` directly from any terminal with automatic project version detection:
+DevBox Pro lets you use `php`, `npm`, `node`, `composer`, `mysql`, `mysqldump`, `python`, `go`, `gofmt`, `rustc`, and `cargo` directly from any terminal with automatic project version detection:
 
 1. Go to **Settings > CLI Tool** in DevBox Pro
 2. Enable **"Terminal commands"**
@@ -269,10 +288,8 @@ npm run dev
 # Build the renderer bundle only
 npm run build:renderer
 
-# Build platform packages
+# Build Windows packages (installer + portable)
 npm run build:win
-npm run build:mac
-npm run build:all
 ```
 
 The renderer dev server runs at `http://localhost:3000`.
@@ -435,7 +452,7 @@ MAIL_PORT=1025
 
 ## 📋 Roadmap
 
-- [x] Multi-PHP version support (7.4 - 8.5)
+- [x] Multi-PHP version support (7.4 - 8.6)
 - [x] MySQL & MariaDB multi-version support
 - [x] Redis multi-version integration  
 - [x] Nginx & Apache multi-version web servers

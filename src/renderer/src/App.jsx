@@ -3,6 +3,7 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { RefreshCw, CheckCircle, AlertCircle, X, Database } from 'lucide-react';
 import clsx from 'clsx';
 import Sidebar from './components/Sidebar';
+import PageLoader from './components/PageLoader';
 import { applyAppearanceSettings } from './utils/themeConfig';
 
 // Lazy-load pages so each gets its own chunk and the initial bundle stays small
@@ -17,14 +18,6 @@ const CreateProject = lazy(() => import('./pages/CreateProject'));
 const BinaryManager = lazy(() => import('./pages/BinaryManager'));
 import { AppProvider, useApp } from './context/AppContext';
 import { ModalProvider } from './context/ModalContext';
-
-function PageLoader() {
-  return (
-    <div className="absolute inset-0 flex items-center justify-center">
-      <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600" />
-    </div>
-  );
-}
 
 // Global database operation notification component
 function GlobalDatabaseNotification() {
@@ -121,7 +114,7 @@ function AppContent({ darkMode, setDarkMode }) {
       <Sidebar darkMode={darkMode} setDarkMode={setDarkMode} />
       <main className="flex-1 overflow-auto relative">
         {/* Regular routes - hidden when on project detail */}
-        <div style={{ display: isOnProjectDetail ? 'none' : 'block' }}>
+        <div className="h-full" style={{ display: isOnProjectDetail ? 'none' : 'block' }}>
           <Suspense fallback={<PageLoader />}>
             <Routes>
               <Route path="/" element={<Dashboard />} />
@@ -141,7 +134,7 @@ function AppContent({ darkMode, setDarkMode }) {
         {/* All visited ProjectDetails - kept mounted to preserve terminal state */}
         <Suspense fallback={<PageLoader />}>
           {Array.from(visitedProjectIds).map(projectId => (
-            <div key={projectId} style={{ display: currentProjectId === projectId ? 'block' : 'none' }}>
+            <div key={projectId} className="h-full" style={{ display: currentProjectId === projectId ? 'block' : 'none' }}>
               <ProjectDetail
                 projectId={projectId}
                 onCloseTerminal={() => handleCloseProject(projectId)}

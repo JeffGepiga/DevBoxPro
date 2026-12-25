@@ -134,6 +134,26 @@ module.exports = {
         await this.setupNodejsEnvironment(version, extractPath);
       }
 
+      if (serviceName === 'go') {
+        const nestedGoDir = path.join(extractPath, 'go');
+        if (await fs.pathExists(nestedGoDir)) {
+          const stat = await fs.stat(nestedGoDir);
+          if (stat.isDirectory()) {
+            const files = await fs.readdir(nestedGoDir);
+            for (const file of files) {
+              await fs.move(path.join(nestedGoDir, file), path.join(extractPath, file), { overwrite: true });
+            }
+            await fs.remove(nestedGoDir);
+          }
+        }
+        await this.setupGoEnvironment?.(version, extractPath);
+      }
+
+      if (serviceName === 'rust') {
+        await this.normalizeRustToolchainStructure?.(extractPath);
+        await this.setupRustEnvironment?.(version, extractPath);
+      }
+
       this.emitProgress(id, { status: 'completed', progress: 100 });
       return { success: true, version, path: extractPath };
     } catch (error) {

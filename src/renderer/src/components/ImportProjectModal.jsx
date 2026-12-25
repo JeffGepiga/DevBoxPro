@@ -41,8 +41,12 @@ function ImportProjectModal({ project, onClose, onImport }) {
             minio: project.services?.minio || false,
             memcached: project.services?.memcached || false,
             memcachedVersion: project.services?.memcachedVersion || '',
-            python: project.services?.python || false,
+            python: project.type === 'python' ? true : (project.services?.python || false),
             pythonVersion: project.services?.pythonVersion || '',
+            go: project.type === 'go' ? true : (project.services?.go || false),
+            goVersion: project.services?.goVersion || '',
+            rust: project.type === 'rust' ? true : (project.services?.rust || false),
+            rustVersion: project.services?.rustVersion || '',
         },
     });
     const [isImporting, setIsImporting] = useState(false);
@@ -54,6 +58,8 @@ function ImportProjectModal({ project, onClose, onImport }) {
     const [installedMinio, setInstalledMinio] = useState(false);
     const [installedMemcached, setInstalledMemcached] = useState([]);
     const [installedPython, setInstalledPython] = useState([]);
+    const [installedGo, setInstalledGo] = useState([]);
+    const [installedRust, setInstalledRust] = useState([]);
     const [loading, setLoading] = useState(true);
 
     const missingBinaries = useMemo(() => {
@@ -162,6 +168,16 @@ function ImportProjectModal({ project, onClose, onImport }) {
                         .filter(([_, info]) => info.installed)
                         .map(([version]) => version);
 
+                    // Get Go
+                    const goVersions = Object.entries(status.go || {})
+                        .filter(([_, info]) => info.installed)
+                        .map(([version]) => version);
+
+                    // Get Rust
+                    const rustVersions = Object.entries(status.rust || {})
+                        .filter(([_, info]) => info.installed)
+                        .map(([version]) => version);
+
                     setInstalledPhpVersions(phpVersions);
                     setInstalledWebServers({ nginx: nginxVersions, apache: apacheVersions });
                     setInstalledDatabases({ mysql: mysqlVersions, mariadb: mariadbVersions, postgresql: postgresqlVersions, mongodb: mongodbVersions });
@@ -170,6 +186,8 @@ function ImportProjectModal({ project, onClose, onImport }) {
                     setInstalledMinio(minioInstalled);
                     setInstalledMemcached(memcachedVersions);
                     setInstalledPython(pythonVersions);
+                    setInstalledGo(goVersions);
+                    setInstalledRust(rustVersions);
 
                     // Set default PHP version to first available
                     if (phpVersions.length > 0) {
@@ -233,7 +251,19 @@ function ImportProjectModal({ project, onClose, onImport }) {
                     if (pythonVersions.length > 0) {
                         setConfig(prev => ({
                             ...prev,
-                            services: { ...prev.services, pythonVersion: pythonVersions[0] }
+                            services: { ...prev.services, pythonVersion: prev.services.pythonVersion || pythonVersions[0] }
+                        }));
+                    }
+                    if (goVersions.length > 0) {
+                        setConfig(prev => ({
+                            ...prev,
+                            services: { ...prev.services, goVersion: prev.services.goVersion || goVersions[0] }
+                        }));
+                    }
+                    if (rustVersions.length > 0) {
+                        setConfig(prev => ({
+                            ...prev,
+                            services: { ...prev.services, rustVersion: prev.services.rustVersion || rustVersions[0] }
                         }));
                     }
                 }
@@ -291,6 +321,7 @@ function ImportProjectModal({ project, onClose, onImport }) {
     const hasNoPhpInstalled = installedPhpVersions.length === 0;
     const hasNoWebServer = installedWebServers.nginx.length === 0 && installedWebServers.apache.length === 0;
     const isNodejs = config.type === 'nodejs';
+    const isProxyProject = ['nodejs', 'python', 'go', 'rust'].includes(config.type);
 
     // Count available optional services
     const hasMysql = installedDatabases.mysql.length > 0;
@@ -365,6 +396,9 @@ function ImportProjectModal({ project, onClose, onImport }) {
                                                 <option value="symfony">Symfony</option>
                                                 <option value="wordpress">WordPress</option>
                                                 <option value="nodejs">Node.js</option>
+                                                <option value="python">Python (Django / FastAPI / Flask)</option>
+                                                <option value="go">Go</option>
+                                                <option value="rust">Rust</option>
                                                 <option value="custom">Custom PHP</option>
                                             </select>
                                         </div>
@@ -386,7 +420,7 @@ function ImportProjectModal({ project, onClose, onImport }) {
                                         />
                                     </div>
 
-                                    {!isNodejs && (
+                                    {!isProxyProject && (
                                         <>
                                             <div>
                                                 <label className="block text-xs font-medium text-gray-600 dark:text-gray-400 mb-1">Document Root <span className="font-normal text-gray-400">(optional)</span></label>
@@ -577,7 +611,9 @@ function ImportProjectModal({ project, onClose, onImport }) {
                                                 hasRedis && { id: 'redis', label: 'Redis', icon: '⚡', desc: 'Cache', versions: installedRedis, versionKey: 'redisVersion' },
                                                 hasMemcached && { id: 'memcached', label: 'Memcached', icon: '💾', desc: 'Cache', versions: installedMemcached, versionKey: 'memcachedVersion' },
                                                 hasMinio && { id: 'minio', label: 'MinIO', icon: '🪣', desc: 'Object storage', versions: [], versionKey: null },
-                                                hasPython && { id: 'python', label: 'Python', icon: '🐍', desc: 'Runtime', versions: installedPython, versionKey: 'pythonVersion' },
+                                                hasPython && config.type !== 'python' && { id: 'python', label: 'Python', icon: '🐍', desc: 'Runtime', versions: installedPython, versionKey: 'pythonVersion' },
+                                                installedGo.length > 0 && config.type !== 'go' && { id: 'go', label: 'Go', icon: 'Go', desc: 'Toolchain', versions: installedGo, versionKey: 'goVersion' },
+                                                installedRust.length > 0 && config.type !== 'rust' && { id: 'rust', label: 'Rust', icon: '🦀', desc: 'Cargo', versions: installedRust, versionKey: 'rustVersion' },
                                                 hasNodejs && !isNodejs && { id: 'nodejs', label: 'Node.js', icon: '🟩', desc: 'npm builds', versions: installedNodejs, versionKey: 'nodejsVersion' },
                                                 isLaravel && { id: 'queue', label: 'Queue Worker', icon: '📋', desc: 'Background jobs', versions: [], versionKey: null },
                                             ].filter(Boolean).map((svc) => (
@@ -621,7 +657,7 @@ function ImportProjectModal({ project, onClose, onImport }) {
                                 </button>
                                 <button
                                     type="submit"
-                                    disabled={isImporting || (!isNodejs && (hasNoPhpInstalled || hasNoWebServer)) || (isNodejs && installedNodejs.length === 0) || !config.name}
+                                    disabled={isImporting || (!isProxyProject && (hasNoPhpInstalled || hasNoWebServer)) || (isNodejs && installedNodejs.length === 0) || (config.type === 'python' && installedPython.length === 0) || (config.type === 'go' && installedGo.length === 0) || (config.type === 'rust' && installedRust.length === 0) || !config.name}
                                     className="btn-primary"
                                 >
                                     {isImporting ? (

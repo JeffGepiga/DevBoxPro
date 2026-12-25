@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import PhpIniEditor from '../components/PhpIniEditor';
+import PageLoader from '../components/PageLoader';
 import BinaryDownloadProgress, {
   formatBytes,
   formatSpeed,
@@ -37,7 +38,7 @@ import { formatPhpRuntimeLabel, formatPhpRuntimeVersion, parsePhpRuntimeVersion 
 import { useApp } from '../context/AppContext';
 import { useModal } from '../context/ModalContext';
 
-const VERSIONED_BINARY_SERVICES = ['php', 'mysql', 'mariadb', 'redis', 'nginx', 'apache', 'nodejs', 'postgresql', 'python', 'mongodb', 'memcached'];
+const VERSIONED_BINARY_SERVICES = ['php', 'mysql', 'mariadb', 'redis', 'nginx', 'apache', 'nodejs', 'postgresql', 'python', 'go', 'rust', 'mongodb', 'memcached'];
 const SERVICE_UPDATE_KEYS = ['composer', 'phpmyadmin', 'cloudflared', 'zrok'];
 const SERVICE_LABELS = {
   php: 'PHP',
@@ -45,6 +46,8 @@ const SERVICE_LABELS = {
   mariadb: 'MariaDB',
   postgresql: 'PostgreSQL',
   python: 'Python',
+  go: 'Go',
+  rust: 'Rust',
   nginx: 'Nginx',
   apache: 'Apache',
   redis: 'Redis',
@@ -100,6 +103,7 @@ const VersionRow = ({
   version,
   isInstalled,
   isDownloading,
+  isRemoving,
   progressEntry,
   size,
   isLatest,
@@ -159,7 +163,12 @@ const VersionRow = ({
         {size && !isActivelyDownloading && <span className="shrink-0 text-xs text-gray-400">{size}</span>}
       </div>
       <div className="flex items-center gap-1.5 ml-3 shrink-0">
-        {isDownloading ? (
+        {isRemoving ? (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-red-50 dark:bg-red-900/25 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            Removing...
+          </span>
+        ) : isDownloading ? (
           getProgressDisplay(id, requiresManual ? null : onDownload)
         ) : isInstalled ? (
           <>
@@ -205,7 +214,7 @@ const VersionRow = ({
   );
 };
 
-const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, isPhp, isNodejs, installed, downloading, progress, modalUpdatingId, expandedSections, toggleSection, downloadSources, resolveDownloadSourceUrl, getProgressDisplay, setPhpIniEditor, handleImportApache, getInstalledVersionsCount, phpDetails, onUpdatePhp, packageVersionDetails, onUpdatePackage }) => {
+const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, isPhp, isNodejs, installed, downloading, removing, progress, modalUpdatingId, expandedSections, toggleSection, downloadSources, resolveDownloadSourceUrl, getProgressDisplay, setPhpIniEditor, handleImportApache, getInstalledVersionsCount, phpDetails, onUpdatePhp, packageVersionDetails, onUpdatePackage }) => {
   const installedCount = getInstalledVersionsCount(service.id);
   const hasInstalled = installedCount > 0;
   const isExpanded = expandedSections[service.id];
@@ -383,6 +392,7 @@ const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, is
                 version={version}
                 isInstalled={isInstalled}
                 isDownloading={isDownloading}
+                isRemoving={Boolean(removing?.[id])}
                 progressEntry={progressEntry}
                 size={service.sizes?.[version]}
                 isLatest={!isCustom && version === service.defaultVersion}
@@ -408,9 +418,10 @@ const ServiceCard = ({ service, onDownload, onRemove, onImport, onManualOpen, is
   );
 };
 
-const SimpleRow = ({ id, name, description, icon: Icon, emoji, isInstalled: inst, installedLabel = 'Installed', canRemove = true, size, onDownload, onRemove, onImport, sourceKey, importLabel, downloading, progress, downloadSources, getProgressDisplay, hasUpdate, onCheckUpdate, checkingUpdate, extraActions = null }) => {
+const SimpleRow = ({ id, name, description, icon: Icon, emoji, isInstalled: inst, installedLabel = 'Installed', canRemove = true, size, onDownload, onRemove, onImport, sourceKey, importLabel, downloading, removing, progress, downloadSources, getProgressDisplay, hasUpdate, onCheckUpdate, checkingUpdate, extraActions = null }) => {
   const progressEntry = progress?.[id];
   const isDownloading = downloading[id] || ['completed', 'error'].includes(progressEntry?.status);
+  const isRemoving = Boolean(removing?.[id]);
   const isActivelyDownloading = isDownloading && isDownloadActive(progressEntry);
   const hasSource = !!downloadSources[sourceKey]?.url;
 
@@ -453,7 +464,12 @@ const SimpleRow = ({ id, name, description, icon: Icon, emoji, isInstalled: inst
         </div>
       </div>
       <div className="flex items-center gap-1.5 ml-3 shrink-0">
-        {isDownloading ? getProgressDisplay(id, onDownload) : inst ? (
+        {isRemoving ? (
+          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-medium bg-red-50 dark:bg-red-900/25 text-red-700 dark:text-red-300 border border-red-200 dark:border-red-800/60">
+            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            Removing...
+          </span>
+        ) : isDownloading ? getProgressDisplay(id, onDownload) : inst ? (
           <>
             <span className="flex items-center gap-1 text-xs text-green-600 dark:text-green-400 font-medium"><Check className="w-3 h-3" /> {installedLabel}</span>
 
@@ -516,6 +532,8 @@ function BinaryManager() {
     git: false,
     postgresql: {},
     python: {},
+    go: {},
+    rust: {},
     mongodb: {},
     sqlite: false,
     minio: false,
@@ -526,6 +544,7 @@ function BinaryManager() {
   const [downloadUrls, setDownloadUrls] = useState({});
   const [gitStatus, setGitStatus] = useState({ available: false, source: null, version: null });
   const [loading, setLoading] = useState(true);
+  const [removing, setRemoving] = useState({});
   const [phpIniEditor, setPhpIniEditor] = useState({ open: false, version: null });
   const [expandedSections, setExpandedSections] = useState({
     php: false,
@@ -537,13 +556,15 @@ function BinaryManager() {
     nodejs: false,
     postgresql: false,
     python: false,
+    go: false,
+    rust: false,
     mongodb: false,
     memcached: false,
   });
 
   // Service versions from backend config (with defaults)
   const [serviceVersions, setServiceVersions] = useState({
-    php: ['8.5', '8.4', '8.3', '8.2', '8.1', '8.0', '7.4'],
+    php: ['8.6', '8.5', '8.4', '8.3', '8.2', '8.1', '8.0', '7.4'],
     mysql: ['8.4', '8.0'],
     mariadb: ['11.4', '10.11', '10.6'],
     redis: ['7.4', '7.2'],
@@ -552,6 +573,8 @@ function BinaryManager() {
     nodejs: ['24', '22', '20', '18'],
     postgresql: ['17', '16', '15', '14'],
     python: ['3.13', '3.12', '3.11', '3.10'],
+    go: ['1.27', '1.26', '1.25', '1.24'],
+    rust: ['1.101', '1.100', '1.99'],
     mongodb: ['8.0', '7.0', '6.0'],
     memcached: ['1.6', '1.5'],
   });
@@ -601,6 +624,8 @@ function BinaryManager() {
     php: {},
     nodejs: {},
     python: {},
+    go: {},
+    rust: {},
     mysql: {},
     mariadb: {},
   });
@@ -1011,6 +1036,12 @@ function BinaryManager() {
       case 'python':
         downloadPromise = window.devbox?.binaries.downloadPython(version);
         break;
+      case 'go':
+        downloadPromise = window.devbox?.binaries.downloadGo(version);
+        break;
+      case 'rust':
+        downloadPromise = window.devbox?.binaries.downloadRust(version);
+        break;
       case 'mongodb':
         downloadPromise = window.devbox?.binaries.downloadMongodb(version);
         break;
@@ -1244,6 +1275,16 @@ function BinaryManager() {
       name: 'python.org',
       note: 'Download the Windows embeddable package (ZIP)',
     },
+    go: {
+      url: 'https://go.dev/dl/',
+      name: 'go.dev',
+      note: 'Download official Go archive (.zip or .tar.gz)',
+    },
+    rust: {
+      url: 'https://forge.rust-lang.org/infra/other-installation-methods.html#standalone-installers',
+      name: 'rust-lang.org',
+      note: 'Download official Rust standalone archive (.tar.gz)',
+    },
     cloudflared: {
       url: 'https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/',
       name: 'Cloudflare',
@@ -1283,6 +1324,8 @@ function BinaryManager() {
     nginx: /nginx-?(\d+\.\d+)(?:\.\d+)?/i,
     apache: /(?:httpd|apache)-?(\d+\.\d+)(?:\.\d+)?/i,
     nodejs: /node-?v?(\d+)(?:\.\d+)?/i,
+    go: /go(\d+\.\d+)(?:\.\d+)?/i,
+    rust: /rust-?(\d+\.\d+)(?:\.\d+)?/i,
   };
 
   // Detect version from filename
@@ -1474,6 +1517,9 @@ function BinaryManager() {
     });
     if (!confirmed) return;
 
+    const removeId = version ? `${type}-${version}` : type;
+    setRemoving((prev) => ({ ...prev, [removeId]: true }));
+
     try {
       await window.devbox?.binaries.remove(type, version, false);
       await forceRefreshInstalled();
@@ -1507,6 +1553,12 @@ function BinaryManager() {
         detail: error.message || 'An unknown error occurred.',
         type: 'error',
       });
+    } finally {
+      setRemoving((prev) => {
+        const next = { ...prev };
+        delete next[removeId];
+        return next;
+      });
     }
   };
 
@@ -1536,11 +1588,7 @@ function BinaryManager() {
   const [activeTab, setActiveTab] = useState('language');
 
   if (loading) {
-    return (
-      <div className="p-8 flex items-center justify-center">
-        <RefreshCw className="w-8 h-8 animate-spin text-gray-400" />
-      </div>
-    );
+    return <PageLoader label="Loading binaries..." />;
   }
 
   // Helper to check if any version of a service is installed
@@ -1623,6 +1671,28 @@ function BinaryManager() {
       predefinedVersions: serviceVersions.python,
       defaultVersion: serviceVersions.python?.[0] || '3.13',
       sizes: { '3.13': '~15 MB', '3.12': '~14 MB', '3.11': '~14 MB', '3.10': '~13 MB' },
+      category: 'runtime',
+    },
+    {
+      id: 'go',
+      name: 'Go',
+      description: 'Compiled systems and backend programming language',
+      emoji: 'Go',
+      versions: getMergedVersions('go'),
+      predefinedVersions: serviceVersions.go,
+      defaultVersion: serviceVersions.go?.[0] || '1.27',
+      sizes: { '1.27': '~75 MB', '1.26': '~75 MB', '1.25': '~75 MB', '1.24': '~75 MB' },
+      category: 'runtime',
+    },
+    {
+      id: 'rust',
+      name: 'Rust',
+      description: 'Memory-safe systems programming language and Cargo toolchain',
+      emoji: '🦀',
+      versions: getMergedVersions('rust'),
+      predefinedVersions: serviceVersions.rust,
+      defaultVersion: serviceVersions.rust?.[0] || '1.101',
+      sizes: { '1.101': '~300 MB', '1.100': '~300 MB', '1.99': '~300 MB' },
       category: 'runtime',
     },
     {
@@ -1736,6 +1806,8 @@ function BinaryManager() {
       count += checkServiceCardUpdates('php', true);
       count += checkServiceCardUpdates('nodejs');
       count += checkServiceCardUpdates('python');
+      count += checkServiceCardUpdates('go');
+      count += checkServiceCardUpdates('rust');
       if (installed.composer && serviceUpdates.composer) count += 1;
     } else if (tabId === 'webserver') {
       count += checkServiceCardUpdates('nginx');
@@ -1762,7 +1834,7 @@ function BinaryManager() {
 
   const getTabDownloadCount = (tabId) => {
     const tabServices = {
-      language: ['php', 'nodejs', 'python', 'composer'],
+      language: ['php', 'nodejs', 'python', 'go', 'rust', 'composer'],
       webserver: ['nginx', 'apache'],
       database: ['mysql', 'mariadb', 'postgresql', 'mongodb', 'sqlite', 'phpmyadmin'],
       cache: ['redis', 'memcached'],
@@ -1780,6 +1852,7 @@ function BinaryManager() {
   const sharedCardProps = {
     installed,
     downloading,
+    removing,
     progress,
     modalUpdatingId,
     expandedSections,
@@ -1795,7 +1868,7 @@ function BinaryManager() {
     packageVersionDetails,
     onUpdatePackage: handleOpenUpdatePackageModal,
   };
-  const sharedSimpleProps = { downloading, progress, downloadSources, getProgressDisplay };
+  const sharedSimpleProps = { downloading, removing, progress, downloadSources, getProgressDisplay };
 
   return (
     <div className="p-8">
@@ -1908,6 +1981,10 @@ function BinaryManager() {
                             ? 'Preserves globally installed npm packages in node_modules, custom shims, and .npmrc configuration.'
                             : updatePackageModal.service === 'python'
                             ? 'Preserves user-installed pip packages in site-packages, custom scripts, and python._pth configuration.'
+                            : updatePackageModal.service === 'go'
+                            ? 'Preserves custom go.env configuration.'
+                            : updatePackageModal.service === 'rust'
+                            ? 'Preserves Cargo-installed binaries and configuration in cargo-home/.'
                             : (updatePackageModal.service === 'mysql' || updatePackageModal.service === 'mariadb')
                             ? 'Preserves custom my.ini configuration and custom plugins in lib/plugin/.'
                             : 'Keeps your custom php.ini and custom extension DLLs in ext/ intact. A pre-update backup will also be saved.'}
@@ -2417,6 +2494,42 @@ function BinaryManager() {
               predefinedVersions: serviceVersions.python,
               defaultVersion: serviceVersions.python?.[0],
               sizes: { '3.13': '~15 MB', '3.12': '~14 MB', '3.11': '~14 MB', '3.10': '~13 MB' },
+            }}
+            {...sharedCardProps}
+            onDownload={(s, v) => handleDownloadService(s, v)}
+            onRemove={(s, v) => handleRemove(s, v)}
+            onImport={(s) => handleImportBinary(s)}
+          />
+
+          {/* Go */}
+          <ServiceCard
+            service={{
+              id: 'go',
+              name: 'Go',
+              description: 'Compiled systems and backend programming language (go & gofmt) · ~75 MB/version',
+              emoji: 'Go',
+              versions: getMergedVersions('go'),
+              predefinedVersions: serviceVersions.go,
+              defaultVersion: serviceVersions.go?.[0],
+              sizes: { '1.27': '~75 MB', '1.26': '~75 MB', '1.25': '~75 MB', '1.24': '~75 MB' },
+            }}
+            {...sharedCardProps}
+            onDownload={(s, v) => handleDownloadService(s, v)}
+            onRemove={(s, v) => handleRemove(s, v)}
+            onImport={(s) => handleImportBinary(s)}
+          />
+
+          {/* Rust */}
+          <ServiceCard
+            service={{
+              id: 'rust',
+              name: 'Rust',
+              description: 'Memory-safe systems programming language (rustc, cargo, rustfmt) · ~300 MB/version',
+              emoji: '🦀',
+              versions: getMergedVersions('rust'),
+              predefinedVersions: serviceVersions.rust,
+              defaultVersion: serviceVersions.rust?.[0],
+              sizes: { '1.101': '~300 MB', '1.100': '~300 MB', '1.99': '~300 MB' },
             }}
             {...sharedCardProps}
             onDownload={(s, v) => handleDownloadService(s, v)}

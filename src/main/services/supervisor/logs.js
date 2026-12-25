@@ -1,13 +1,34 @@
 const path = require('path');
 const fs = require('fs-extra');
 
+/* eslint-disable no-control-regex */
+const ANSI_OSC_REGEX = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
+const ANSI_CSI_REGEX = /(?:\x1b\[|\x9b)[0-?]*[ -/]*[@-~]/g;
+const ANSI_ESC_REGEX = /\x1b[()][A-Za-z0-9]|\x1b[@-Z\\-_]/g;
+const CONTROL_CHARS_REGEX = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g;
+/* eslint-enable no-control-regex */
+
+function sanitizeLogOutput(text = '') {
+  return String(text)
+    .replace(ANSI_OSC_REGEX, '')
+    .replace(ANSI_CSI_REGEX, '')
+    .replace(ANSI_ESC_REGEX, '')
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(CONTROL_CHARS_REGEX, '');
+}
+
 module.exports = {
+  sanitizeLogOutput,
+
   logOutput(projectId, processName, output, type) {
+    const cleanOutput = sanitizeLogOutput(output);
+    const timestamp = new Date().toISOString();
+
     if (this.logsPath) {
       const logFile = path.join(this.logsPath, `${projectId}-${processName}.log`);
-      const timestamp = new Date().toISOString();
       const prefix = type === 'stderr' ? '[ERR]' : '[OUT]';
-      const formattedOutput = output.split('\n')
+      const formattedOutput = cleanOutput.split('\n')
         .filter((line) => line.trim())
         .map((line) => `[${timestamp}] ${prefix} ${line}`)
         .join('\n');
@@ -17,13 +38,13 @@ module.exports = {
       }
     }
 
-    if (this.mainWindow) {
+    if (this.mainWindow && cleanOutput.trim()) {
       this.mainWindow.webContents.send('supervisor:output', {
         projectId,
         processName,
-        output,
+        output: cleanOutput,
         type,
-        timestamp: new Date().toISOString(),
+        timestamp,
       });
     }
   },
@@ -41,7 +62,9 @@ module.exports = {
 
     try {
       const content = await fs.readFile(logFile, 'utf8');
-      const allLines = content.split('\n').filter((line) => line.trim());
+      const allLines = sanitizeLogOutput(content)
+        .split('\n')
+        .filter((line) => line.trim());
       return allLines.slice(-lines);
     } catch (error) {
       this.managers.log?.systemError('Error reading worker logs', { error: error.message });

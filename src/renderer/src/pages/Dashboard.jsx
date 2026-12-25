@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import clsx from 'clsx';
+import PageLoader from '../components/PageLoader';
 import { formatPhpRuntimeLabel } from '../utils/phpRuntime';
 
 // Service icons mapping (ports and versions come from backend)
@@ -183,11 +184,7 @@ function Dashboard() {
   const runningServices = serviceCards.filter(c => c.isRunning);
 
   if (loading) {
-    return (
-      <div className="flex items-center justify-center h-full">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
-      </div>
-    );
+    return <PageLoader label="Loading overview..." />;
   }
 
   return (
@@ -369,10 +366,16 @@ function ProjectRow({ project, onStart, onStop }) {
                 nuxtjs: 'Nuxt.js', koa: 'Koa', hapi: 'Hapi', adonisjs: 'AdonisJS',
                 remix: 'Remix', sveltekit: 'SvelteKit', strapi: 'Strapi', elysia: 'Elysia',
               }[project.nodeFramework] || project.nodeFramework}` : ''}`
-              : [
-                project.phpVersion ? formatPhpRuntimeLabel(project.phpVersion) : null,
-                project.type || null,
-              ].filter(Boolean).join(' • ') || 'No runtime info'}
+              : project.type === 'python'
+                ? `Python v${project.services?.pythonVersion || '3.13'}${project.pythonFramework ? ` • ${{ django: 'Django', fastapi: 'FastAPI', flask: 'Flask' }[project.pythonFramework] || project.pythonFramework}` : ''}`
+                : project.type === 'go'
+                  ? `Go v${project.services?.goVersion || '1.27'}`
+                  : project.type === 'rust'
+                    ? `Rust v${project.services?.rustVersion || '1.101'}`
+                    : [
+                      project.phpVersion ? formatPhpRuntimeLabel(project.phpVersion) : null,
+                      project.type || null,
+                    ].filter(Boolean).join(' • ') || 'No runtime info'}
           </p>
         </div>
       </div>

@@ -494,6 +494,32 @@ function Services() {
   const runningCount = serviceCards.filter(c => c.isRunning).length;
   const totalCount = serviceCards.filter(c => c.type !== 'placeholder').length;
 
+  // Detect when DevBoxPro's web server had to fall back off standard ports 80/443 because another app holds them
+  const fallbackWebServerNotice = useMemo(() => {
+    const webServers = ['nginx', 'apache']
+      .map((name) => {
+        const svc = services?.[name];
+        if (!svc || svc.status !== 'running') return null;
+        const httpPort = svc.httpPort || svc.port || null;
+        const sslPort = svc.sslPort || null;
+        return { name, httpPort, sslPort };
+      })
+      .filter(Boolean);
+
+    if (webServers.length === 0) return null;
+    const anyOnStandard = webServers.some((ws) => ws.httpPort === 80 && (!ws.sslPort || ws.sslPort === 443));
+    if (anyOnStandard) return null;
+
+    const fallback = webServers.find((ws) => (ws.httpPort && ws.httpPort !== 80) || (ws.sslPort && ws.sslPort !== 443));
+    if (!fallback) return null;
+
+    return {
+      label: fallback.name === 'nginx' ? 'Nginx' : 'Apache',
+      httpPort: fallback.httpPort || 8081,
+      sslPort: fallback.sslPort || 8444,
+    };
+  }, [services]);
+
   return (
     <div className="p-8">
       {/* Header */}
@@ -526,6 +552,21 @@ function Services() {
           </button>
         </div>
       </div>
+
+      {/* Fallback Port 80/443 Notice */}
+      {fallbackWebServerNotice && (
+        <div className="mb-6 p-4 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/70 flex items-start gap-3">
+          <AlertTriangle className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+          <div className="text-sm text-amber-800 dark:text-amber-200">
+            <p className="font-semibold">
+              Ports 80 / 443 are in use by another service — {fallbackWebServerNotice.label} is using fallback ports {fallbackWebServerNotice.httpPort} / {fallbackWebServerNotice.sslPort}
+            </p>
+            <p className="mt-1 text-xs text-amber-700 dark:text-amber-300">
+              Another application on your system (such as WSL, Docker, IIS, or Laragon) is occupying port 80 or 443, so project URLs automatically include the fallback port. Stop the conflicting service and restart {fallbackWebServerNotice.label} to reclaim standard ports 80 / 443.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Resource Usage */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">

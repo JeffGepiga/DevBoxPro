@@ -772,6 +772,110 @@ describe('BinaryManager', () => {
             delete mockDevbox.binaries.updatePackage;
         }
     });
+
+    it('renders Go and Rust cards in the Language tab and triggers downloadGo / downloadRust', async () => {
+        mockDevbox.binaries.downloadGo = vi.fn().mockResolvedValue({ success: true, version: '1.27' });
+        mockDevbox.binaries.downloadRust = vi.fn().mockResolvedValue({ success: true, version: '1.101' });
+        mockDevbox.binaries.getServiceConfig.mockResolvedValue({
+            versions: {
+                php: ['8.5', '8.4'],
+                nodejs: ['24', '22'],
+                python: ['3.13', '3.12'],
+                go: ['1.27', '1.26'],
+                rust: ['1.101', '1.100'],
+            },
+        });
+        mockDevbox.binaries.getInstalled.mockResolvedValue({
+            php: {},
+            nodejs: {},
+            python: {},
+            go: { '1.26': true },
+            rust: { '1.100': true },
+        });
+
+        try {
+            render(
+                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                    <BinaryManager />
+                </MemoryRouter>
+            );
+
+            // Both Go and Rust cards are visible in the default Language tab
+            const goTitle = await screen.findByText('Go', { selector: 'span.font-medium' });
+            const rustTitle = await screen.findByText('Rust', { selector: 'span.font-medium' });
+            expect(goTitle).toBeInTheDocument();
+            expect(rustTitle).toBeInTheDocument();
+
+            // Expand Go card and click Download on Go 1.27
+            fireEvent.click(goTitle);
+            const go127Row = (await screen.findByText('Go 1.27')).closest('div').parentElement;
+            fireEvent.click(within(go127Row).getByRole('button', { name: /Download/i }));
+
+            await waitFor(() => {
+                expect(mockDevbox.binaries.downloadGo).toHaveBeenCalledWith('1.27');
+            });
+
+            // Expand Rust card and click Download on Rust 1.101
+            fireEvent.click(rustTitle);
+            const rust101Row = (await screen.findByText('Rust 1.101')).closest('div').parentElement;
+            fireEvent.click(within(rust101Row).getByRole('button', { name: /Download/i }));
+
+            await waitFor(() => {
+                expect(mockDevbox.binaries.downloadRust).toHaveBeenCalledWith('1.101');
+            });
+        } finally {
+            delete mockDevbox.binaries.downloadGo;
+            delete mockDevbox.binaries.downloadRust;
+        }
+    });
+
+    it('shows a Removing... loading indicator while removing an installed binary like Rust', async () => {
+        let resolveRemove;
+        mockDevbox.binaries.remove = vi.fn(() => new Promise((resolve) => { resolveRemove = resolve; }));
+        mockDevbox.binaries.getServiceConfig.mockResolvedValue({
+            versions: {
+                php: ['8.5'],
+                nodejs: ['24'],
+                python: ['3.13'],
+                go: ['1.27'],
+                rust: ['1.101'],
+            },
+        });
+        mockDevbox.binaries.getInstalled.mockResolvedValue({
+            php: {},
+            nodejs: {},
+            python: {},
+            go: {},
+            rust: { '1.101': true },
+        });
+        modalMock.showConfirm.mockResolvedValue(true);
+
+        try {
+            render(
+                <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+                    <BinaryManager />
+                </MemoryRouter>
+            );
+
+            const rustTitle = await screen.findByText('Rust', { selector: 'span.font-medium' });
+            fireEvent.click(rustTitle);
+
+            const rustRow = (await screen.findByText('Rust 1.101')).closest('div').parentElement;
+            fireEvent.click(within(rustRow).getByTitle('Remove'));
+
+            expect(await screen.findByText('Removing...')).toBeInTheDocument();
+            expect(mockDevbox.binaries.remove).toHaveBeenCalledWith('rust', '1.101', false);
+
+            mockDevbox.binaries.getInstalled.mockResolvedValue({ rust: { '1.101': false } });
+            resolveRemove({ success: true });
+
+            await waitFor(() => {
+                expect(screen.queryByText('Removing...')).not.toBeInTheDocument();
+            });
+        } finally {
+            delete mockDevbox.binaries.remove;
+        }
+    });
 });
 
 

@@ -10,6 +10,11 @@ const path = require('path');
 // Disable hardware acceleration to save 40-80MB of RAM since we don't need intense GPU rendering
 app.disableHardwareAcceleration();
 
+// Match electron-builder's appId so Windows taskbar pinning and notifications stay bound across updates
+if (process.platform === 'win32' && typeof app.setAppUserModelId === 'function') {
+  app.setAppUserModelId('com.devbox.pro');
+}
+
 const { ServiceManager } = require('./services/ServiceManager');
 const { ProjectManager } = require('./services/ProjectManager');
 const { PhpManager } = require('./services/PhpManager');

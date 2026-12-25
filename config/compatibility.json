@@ -333,6 +333,14 @@
       "8.4": {
         "eolDate": "2028-12-31",
         "status": "active"
+      },
+      "8.5": {
+        "eolDate": "2029-12-31",
+        "status": "active"
+      },
+      "8.6": {
+        "eolDate": "2030-12-31",
+        "status": "active"
       }
     },
     "mysql": {

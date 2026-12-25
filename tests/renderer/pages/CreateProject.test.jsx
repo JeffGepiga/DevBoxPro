@@ -205,4 +205,106 @@ describe('CreateProject', () => {
             });
         });
     });
+
+    describe('Python (Django), Go, and Rust project types', () => {
+        it('renders Python, Go, and Rust project type cards and configures Django on Step 2 without PHP installed', async () => {
+            mockDevbox.binaries.getStatus.mockResolvedValue({
+                php: {},
+                nginx: { '1.28': { installed: true } },
+                apache: {},
+                mysql: {},
+                mariadb: {},
+                redis: {},
+                nodejs: {},
+                python: { '3.13': { installed: true } },
+                go: { '1.27': { installed: true } },
+                rust: { '1.101': { installed: true } },
+            });
+
+            renderCreate();
+
+            // Select Python project type (Django / FastAPI / Flask)
+            const pythonCard = await screen.findByText('Django');
+            fireEvent.click(pythonCard);
+
+            // Next button is enabled even though PHP is not installed
+            const nextButton = await screen.findByRole('button', { name: /^Next$/i });
+            expect(nextButton).not.toBeDisabled();
+            fireEvent.click(nextButton);
+
+            // Step 2 shows Python Configuration with Django pre-selected and no PHP Version selector
+            expect(await screen.findByText('Python Configuration')).toBeInTheDocument();
+            expect(screen.queryByText('PHP Version')).not.toBeInTheDocument();
+            expect(document.getElementById('python-start-command')?.value).toContain('manage.py runserver');
+        });
+
+        it('shows Go Configuration when Go project type is selected', async () => {
+            mockDevbox.binaries.getStatus.mockResolvedValue({
+                php: {},
+                nginx: { '1.28': { installed: true } },
+                apache: {},
+                go: { '1.27': { installed: true } },
+            });
+
+            renderCreate();
+
+            fireEvent.click(await screen.findByText('net/http'));
+            fireEvent.click(await screen.findByRole('button', { name: /^Next$/i }));
+
+            expect(await screen.findByText('Go Configuration')).toBeInTheDocument();
+            expect(document.getElementById('go-start-command')?.value).toBe('go run .');
+        });
+
+        it('shows Rust Configuration when Rust project type is selected', async () => {
+            mockDevbox.binaries.getStatus.mockResolvedValue({
+                php: {},
+                nginx: { '1.28': { installed: true } },
+                apache: {},
+                rust: { '1.101': { installed: true } },
+            });
+
+            renderCreate();
+
+            fireEvent.click(await screen.findByText('Axum'));
+            fireEvent.click(await screen.findByRole('button', { name: /^Next$/i }));
+
+            expect(await screen.findByText('Rust Configuration')).toBeInTheDocument();
+            expect(document.getElementById('rust-start-command')?.value).toBe('cargo run');
+        });
+
+        it('allows creating a Go project in Direct localhost mode when neither PHP nor Nginx/Apache is installed', async () => {
+            mockDevbox.binaries.getStatus.mockResolvedValue({
+                php: {},
+                nginx: {},
+                apache: {},
+                go: { '1.27': { installed: true } },
+            });
+
+            renderCreate();
+
+            // Step 1: Go card is visible even with no PHP and no Nginx/Apache
+            fireEvent.click(await screen.findByText('net/http'));
+            const nextButton = await screen.findByRole('button', { name: /^Next$/i });
+            fireEvent.click(nextButton);
+
+            // Step 2: Fill name & path
+            expect(await screen.findByText('Go Configuration')).toBeInTheDocument();
+            const textInputs = document.querySelectorAll('input[type="text"]');
+            fireEvent.change(textInputs[0], { target: { value: 'Go Direct App' } });
+            fireEvent.change(textInputs[1], { target: { value: '/projects/go-direct-app' } });
+            fireEvent.click(nextButton);
+
+            // Step 3: Services -> Next
+            await waitFor(() => expect(screen.getByText(/Configure Services/i)).toBeInTheDocument());
+            fireEvent.click(nextButton);
+
+            // Step 4: Domain & Server shows None (Direct) selected
+            expect(await screen.findByText('None (Direct)')).toBeInTheDocument();
+            expect(await screen.findByText(/Direct Localhost Mode/i)).toBeInTheDocument();
+            fireEvent.click(nextButton);
+
+            // Step 5: Review shows None (Direct localhost)
+            expect(await screen.findByText(/None \(Direct localhost\)/i)).toBeInTheDocument();
+        });
+    });
 });
