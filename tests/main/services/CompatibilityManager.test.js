@@ -364,9 +364,9 @@ describe('CompatibilityManager', () => {
                 installFresh: true,
                 services: {},
             });
-            const laravel = result.warnings.find((w) => w.id === 'laravel11-php-version');
+            const laravel = result.warnings.find((w) => w.id === 'laravel12-php-version');
             expect(laravel).toBeDefined();
-            expect(laravel.message).toContain('Laravel 11 requires PHP 8.2');
+            expect(laravel.message).toContain('Laravel 12 requires PHP 8.2');
         });
 
         it('normalizes flattened compatibility payloads before checking rules', () => {
@@ -377,7 +377,7 @@ describe('CompatibilityManager', () => {
                 installFresh: true,
             });
 
-            expect(result.warnings.some((w) => w.id === 'laravel11-php-version')).toBe(true);
+            expect(result.warnings.some((w) => w.id === 'laravel12-php-version')).toBe(true);
             expect(result.warnings.some((w) => w.id === 'php8-mysql57-auth')).toBe(true);
         });
 
@@ -552,7 +552,7 @@ describe('CompatibilityManager', () => {
             expect(info).toHaveProperty('ruleCount');
             expect(info).toHaveProperty('lastCheck');
             expect(info).toHaveProperty('hasRemoteConfig');
-            expect(info.version).toBe('1.1.0');
+            expect(info.version).toBe('1.2.0');
             expect(info.ruleCount).toBeGreaterThan(0);
         });
     });

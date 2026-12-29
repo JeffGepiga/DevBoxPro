@@ -1,6 +1,6 @@
 {
-  "version": "1.1.0",
-  "lastUpdated": "2024-12-19",
+  "version": "1.2.0",
+  "lastUpdated": "2026-12-29",
   "rules": [
     {
       "id": "php8-mysql57-auth",
@@ -86,15 +86,28 @@
     },
     {
       "id": "php81-eol-notice",
-      "name": "PHP 8.1 Security Only",
+      "name": "PHP 8.1 End of Life",
       "enabled": true,
       "conditions": {
         "phpVersion": { "exact": "8.1" }
       },
       "result": {
         "level": "info",
-        "message": "PHP 8.1 is in security-only maintenance mode until December 2025.",
-        "suggestion": "Consider upgrading to PHP 8.2+ for active bug fix support."
+        "message": "PHP 8.1 reached end-of-life in December 2025 and no longer receives security updates.",
+        "suggestion": "Consider upgrading to PHP 8.3+ or 8.4+ for active support."
+      }
+    },
+    {
+      "id": "php82-eol-notice",
+      "name": "PHP 8.2 Security Only",
+      "enabled": true,
+      "conditions": {
+        "phpVersion": { "exact": "8.2" }
+      },
+      "result": {
+        "level": "info",
+        "message": "PHP 8.2 is reaching end-of-life in December 2026.",
+        "suggestion": "Consider upgrading to PHP 8.3+ or 8.4+ for long-term support."
       }
     },
     {
@@ -108,6 +121,21 @@
         "level": "info",
         "message": "Make sure the PHP Redis extension (phpredis) is enabled in php.ini for your selected PHP version.",
         "suggestion": "Check Binary Manager to configure PHP extensions."
+      }
+    },
+    {
+      "id": "laravel12-php-version",
+      "name": "Laravel 12 PHP Requirements",
+      "enabled": true,
+      "conditions": {
+        "projectType": { "exact": "laravel" },
+        "frameworkVersion": { "exact": "12" },
+        "phpVersion": { "lt": "8.2" }
+      },
+      "result": {
+        "level": "warning",
+        "message": "Laravel 12 requires PHP 8.2 or higher. PHP {phpVersion} will not work with Laravel 12.",
+        "suggestion": "Use PHP 8.2+ (PHP 8.4 recommended) for Laravel 12."
       }
     },
     {
@@ -320,11 +348,11 @@
       },
       "8.1": {
         "eolDate": "2025-12-31",
-        "status": "security-only"
+        "status": "unsupported"
       },
       "8.2": {
         "eolDate": "2026-12-31",
-        "status": "active"
+        "status": "security-only"
       },
       "8.3": {
         "eolDate": "2027-12-31",
@@ -350,7 +378,7 @@
       },
       "8.0": {
         "eolDate": "2026-04-30",
-        "status": "active"
+        "status": "unsupported"
       },
       "8.4": {
         "eolDate": "2032-04-30",
@@ -364,43 +392,95 @@
       },
       "18": {
         "eolDate": "2025-04-30",
-        "status": "maintenance"
+        "status": "unsupported"
       },
       "20": {
         "eolDate": "2026-04-30",
-        "status": "active"
+        "status": "unsupported"
       },
       "22": {
         "eolDate": "2027-04-30",
+        "status": "maintenance"
+      },
+      "24": {
+        "eolDate": "2028-04-30",
+        "status": "active"
+      }
+    },
+    "python": {
+      "3.10": {
+        "eolDate": "2026-10-31",
+        "status": "unsupported"
+      },
+      "3.11": {
+        "eolDate": "2027-10-31",
+        "status": "security-only"
+      },
+      "3.12": {
+        "eolDate": "2028-10-31",
+        "status": "security-only"
+      },
+      "3.13": {
+        "eolDate": "2029-10-31",
+        "status": "active"
+      }
+    },
+    "go": {
+      "1.24": {
+        "eolDate": "2026-02-28",
+        "status": "unsupported"
+      },
+      "1.25": {
+        "eolDate": "2026-08-31",
+        "status": "unsupported"
+      },
+      "1.26": {
+        "eolDate": "2027-02-28",
+        "status": "active"
+      },
+      "1.27": {
+        "eolDate": "2027-08-31",
+        "status": "active"
+      }
+    },
+    "rust": {
+      "1.99": {
+        "status": "active"
+      },
+      "1.100": {
+        "status": "active"
+      },
+      "1.101": {
         "status": "active"
       }
     }
   },
   "frameworkRequirements": {
     "laravel": {
+      "12": { "phpMin": "8.2", "recommended": "8.4" },
       "11": { "phpMin": "8.2", "recommended": "8.3" },
       "10": { "phpMin": "8.1", "recommended": "8.2" },
       "9": { "phpMin": "8.0", "recommended": "8.1" }
     },
     "symfony": {
-      "7": { "phpMin": "8.2", "recommended": "8.3" },
+      "7": { "phpMin": "8.2", "recommended": "8.4" },
       "6.4": { "phpMin": "8.1", "recommended": "8.2" },
       "6.0": { "phpMin": "8.0", "recommended": "8.1" }
     },
     "wordpress": {
-      "6.4+": { "phpMin": "7.4", "recommended": "8.2" }
+      "6.7+": { "phpMin": "7.4", "recommended": "8.3" }
     }
   },
   "webServerRecommendations": {
     "nginx": {
-      "recommended": "1.26",
-      "minimum": "1.24",
-      "notes": "1.26+ recommended for HTTP/2, HTTP/3 support and improved FastCGI handling"
+      "recommended": "1.28",
+      "minimum": "1.26",
+      "notes": "1.28 recommended for latest HTTP/2, HTTP/3 support and improved FastCGI handling"
     },
     "apache": {
-      "recommended": "2.4.58",
+      "recommended": "2.4.66",
       "minimum": "2.4",
-      "notes": "2.4.58+ includes important security fixes and HTTP/2 improvements"
+      "notes": "2.4.66+ includes important security fixes and HTTP/2 improvements"
     }
   },
   "databaseRecommendations": {
@@ -500,8 +580,8 @@
         },
         "result": {
           "level": "info",
-          "message": "Python {pythonVersion} on Windows uses the embeddable package. pip must be enabled manually via get-pip.py.",
-          "suggestion": "Run: python get-pip.py after download to enable pip."
+          "message": "Python {pythonVersion} on Windows uses the embeddable package. DevBox Pro automatically configures import site, sitecustomize.py, and pip.",
+          "suggestion": "If pip is missing on an older Python download, reinstall Python or retry project installation."
         }
       }
     ]
