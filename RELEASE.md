@@ -1,10 +1,27 @@
-# 🚀 DevBox Pro v1.0.9
+# 🚀 DevBox Pro v1.0.10
 
-**Stable Release | Go & Rust programming language binaries, enhanced Binary Manager progress tracking, hardened services, and updated runtimes**
+**Patch Release | Portable & startup splash screens, Python/Django fixes, and Retry Installation support**
 
 ---
 
-## 🆕 What's New in v1.0.9
+## 🆕 What's New in v1.0.10
+
+### ✨ Startup & Portable Loading Experience
+- **Portable Extraction Splash Screen**: Added a native Windows splash screen (`build/splash.bmp`) shown immediately while the portable `.exe` extracts.
+- **Startup Loading Window**: Added a lightweight frameless loading indicator when DevBox Pro starts (both Installer and Portable builds) until the main window is ready.
+
+### 🐍 Python & Django Reliability Fixes
+- **Automatic `pip` & `sys.path` Repair on Windows**: Automatically uncomments `import site` in `python3XX._pth`, installs `sitecustomize.py` so the project working directory and `PYTHONPATH` are included on `sys.path`, and bootstraps `pip` if missing.
+- **Reserved Django Package Name Guard**: Automatically appends `_project` when a Django project name conflicts with `django` or a Python standard library module (e.g., `django` → `django_project`).
+- **Auto-Synced Python App Port**: Automatically keeps `pythonStartCommand` (Django `runserver` / FastAPI `uvicorn --port`) in sync with auto-incremented `appPort` values to prevent Nginx `502 Bad Gateway` mismatches.
+
+### 🔄 Installation Modal Improvements
+- **Retry Installation**: Added a one-click **Retry Installation** button to the Installation Issue modal for all frameworks and languages, automatically cleaning up partial folders before retrying.
+- **Accurate Framework Hints & Pre-Creation Errors**: Added WordPress-specific troubleshooting hints (instead of `composer install`) and clearer messaging when a project fails validation before creation.
+
+---
+
+## Previous Highlights (v1.0.9)
 
 ### 🐹 Go Programming Language Support
 - **Multi-Version Go Binaries**: Download and manage **Go 1.24, 1.25, 1.26, and 1.27** side by side directly from the **Binary Manager → Language** tab.
@@ -107,8 +124,10 @@ mysqldump -u root mydb > backup.sql  # Dump with the active DB version
 
 | File | Description |
 |------|-------------|
-| **DevBox-Pro-Setup-1.0.9.exe** | Installer version (recommended) |
-| **DevBox-Pro-1.0.9.exe** | Portable version – no installation required |
+| **DevBox-Pro-Setup-1.0.10.exe** | Installer version (recommended) |
+| **DevBox-Pro-1.0.10.exe** | Portable version – no installation required |
+
+> **Security & Code Signing Note:** These `.exe` binaries are built automatically from this repository via **GitHub Actions** (`.github/workflows/release.yml`). Because they are not code-signed yet, Windows SmartScreen may show an "Unknown publisher" prompt on first launch—click **More info → Run anyway**, or inspect the GitHub Actions build logs / build from source.
 
 ### System Requirements (Windows)
 - **OS**: Windows 10/11 (64-bit)

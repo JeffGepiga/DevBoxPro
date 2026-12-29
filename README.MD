@@ -13,7 +13,7 @@ Maintaining an old PHP 7.4 project while building a new Laravel 11 app on PHP 8.
 
 DevBox Pro is an Electron desktop app with a React renderer and a Node.js main process. It manages PHP, Node.js, Python, Go, Rust, MySQL, MariaDB, Redis, Nginx, Apache, PostgreSQL, MongoDB, MinIO, Memcached, Mailpit, phpMyAdmin, Composer, Git, and more from one local interface.
 
-> **Version 1.0.9:** Adds multi-version **Go** and **Rust** programming language binaries with isolated toolchains (`GOROOT` / `CARGO_HOME`), direct terminal shims (`go`, `gofmt`, `rustc`, `cargo`), safe in-place upgrades, enhanced Binary Manager progress tracking (speed, ETA, inline retry/cancel), hardened services, and main-process optimizations.
+> **Version 1.0.10:** Adds native portable & startup splash screens, fixes Windows embeddable Python `pip` / `sys.path` / Django port-sync issues, and adds one-click **Retry Installation** with framework-aware troubleshooting hints.
 >
 > DevBox Pro provides two operation profiles: **Local Mode** for active debugging, hot reload, and development agility; and **Production Mode** for high performance, hardened security, and unattended background service and scheduler reliability.
 
@@ -197,8 +197,10 @@ DevBox Pro is an Electron desktop app with a React renderer and a Node.js main p
 ### Installation
 
 1. **Download** the latest Windows release:
-  - Installer (recommended): `DevBox-Pro-Setup-1.0.9.exe`
-  - Portable: `DevBox-Pro-1.0.9.exe`
+  - Installer (recommended): `DevBox-Pro-Setup-1.0.10.exe`
+  - Portable: `DevBox-Pro-1.0.10.exe`
+
+> **Security & Code Signing Note:** Release `.exe` binaries are built automatically from this open-source repository via **GitHub Actions** (you can inspect the workflow in [`.github/workflows/release.yml`](.github/workflows/release.yml) and verify every build in the **Actions** tab). Because the executables are not code-signed yet, Windows SmartScreen may display an "Unknown publisher" warning on first launch—click **More info → Run anyway** if you trust the build, or build from source locally.
 
 2. **Install** the application
   - Windows installer builds silently install or repair the Microsoft Visual C++ Redistributable when `vcredist/VC_redist.x64.exe` is bundled with the release
