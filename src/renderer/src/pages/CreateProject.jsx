@@ -764,6 +764,25 @@ function CreateProject() {
     }
   };
 
+  const handleRetryInstall = async () => {
+    if (!createdProject) {
+      await handleSubmit();
+      return;
+    }
+
+    setInstallOutput([]);
+    setInstallComplete(false);
+    setInstallError(false);
+
+    try {
+      await window.devbox.projects.retryInstall(createdProject.id);
+    } catch (error) {
+      setInstallOutput((prev) => [...prev, { text: `Error: ${error.message}`, type: 'error' }]);
+      setInstallComplete(true);
+      setInstallError(true);
+    }
+  };
+
   return (
     <div className="p-8 max-w-4xl mx-auto">
       {/* Installation Progress Modal */}
@@ -776,6 +795,7 @@ function CreateProject() {
         projectType={formData.type}
         onClose={handleInstallClose}
         onFixManually={createdProject ? handleFixManually : null}
+        onRetry={createdProject ? handleRetryInstall : null}
       />
 
       {/* Header */}
@@ -1853,7 +1873,14 @@ function StepDetails({
                   min="1024"
                   max="65535"
                   value={formData.appPort || 8000}
-                  onChange={(e) => updateFormData({ appPort: parseInt(e.target.value, 10) || 8000 })}
+                  onChange={(e) => {
+                    const prevPort = formData.appPort || 8000;
+                    const nextPort = parseInt(e.target.value, 10) || 8000;
+                    const nextCmd = (formData.pythonStartCommand || '')
+                      .replace(new RegExp(`(runserver\\s+(?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|localhost):)${prevPort}\\b`), `$1${nextPort}`)
+                      .replace(new RegExp(`(--port\\s+)${prevPort}\\b`), `$1${nextPort}`);
+                    updateFormData({ appPort: nextPort, pythonStartCommand: nextCmd });
+                  }}
                   className="input w-full font-mono"
                   placeholder="8000"
                 />

@@ -69,6 +69,10 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
     return newProject;
   });
 
+  ipcMain.handle('projects:retryInstall', async (event, id) => {
+    return project.retryInstallation(id, getLiveMainWindow());
+  });
+
   ipcMain.handle('projects:update', async (event, id, projectConfig, options) => {
     return project.updateProject(id, projectConfig, options);
   });

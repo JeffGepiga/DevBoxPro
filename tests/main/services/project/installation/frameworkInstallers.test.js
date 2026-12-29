@@ -68,9 +68,6 @@ describe('project/installation/framework installers', () => {
     vi.clearAllMocks();
     vi.resetModules();
     vi.restoreAllMocks();
-    vi.unmock('adm-zip');
-    vi.unmock('https');
-    vi.unmock('http');
   });
 
   it('installs Laravel and updates environment configuration', async () => {
@@ -251,6 +248,64 @@ describe('project/installation/framework installers', () => {
       expect.stringContaining('.env'),
       expect.stringContaining('DB_DATABASE=db_maria_app')
     );
+  });
+
+  it('logs and rethrows when Composer fails during Laravel installation', async () => {
+    const projectPath = path.join(path.sep, 'workspace', 'installation');
+    const fs = require('fs-extra');
+    const childProcess = require('child_process');
+    const spawnMock = vi.spyOn(childProcess, 'spawn');
+    vi.spyOn(fs, 'ensureDir').mockResolvedValue(undefined);
+    const copySpy = vi.spyOn(fs, 'copy').mockResolvedValue(undefined);
+
+    const dnsError = new Error('curl error 6 while downloading https://repo.packagist.org/packages.json: Could not resolve host: repo.packagist.org');
+    const laravel = require('../../../../../src/main/services/project/installation/laravel');
+    const ctx = createBaseContext(laravel, {
+      managers: {
+        binaryDownload: {
+          runComposer: vi.fn().mockRejectedValue(dnsError),
+        },
+        database: {
+          createDatabase: vi.fn(),
+          getDatabaseInfo: vi.fn(),
+        },
+        service: {
+          runningVersions: new Map(),
+          serviceConfigs: {},
+          getVersionPort: vi.fn(),
+        },
+        log: {
+          systemError: vi.fn(),
+          systemWarn: vi.fn(),
+        },
+      },
+    });
+
+    const mainWindow = {
+      isDestroyed: vi.fn(() => false),
+      webContents: { send: vi.fn() },
+    };
+
+    await expect(ctx.installLaravel({
+      path: projectPath,
+      name: 'Installation',
+      phpVersion: '8.4',
+    }, mainWindow)).rejects.toThrow('Could not resolve host: repo.packagist.org');
+
+    expect(ctx.managers.log.systemError).toHaveBeenCalledWith(
+      '[installLaravel] Composer error',
+      expect.objectContaining({ error: expect.stringContaining('curl error 6') })
+    );
+    expect(mainWindow.webContents.send).toHaveBeenCalledWith(
+      'terminal:output',
+      expect.objectContaining({
+        projectId: 'installation',
+        type: 'error',
+        text: expect.stringContaining('curl error 6'),
+      })
+    );
+    expect(copySpy).not.toHaveBeenCalled();
+    expect(spawnMock).not.toHaveBeenCalled();
   });
 
   it('installs WordPress and writes a configured wp-config.php file', async () => {

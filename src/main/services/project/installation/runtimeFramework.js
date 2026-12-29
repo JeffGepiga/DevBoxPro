@@ -1,10 +1,11 @@
 const path = require('path');
 const fs = require('fs-extra');
-const { spawn } = require('child_process');
+const childProcess = require('child_process');
+const { ensureWindowsPythonEnvironment } = require('../../../utils/PythonUtils');
 
 function runProcess(command, args, options, sendOutput) {
   return new Promise((resolve, reject) => {
-    const proc = spawn(command, args, {
+    const proc = childProcess.spawn(command, args, {
       ...options,
       stdio: ['ignore', 'pipe', 'pipe'],
       windowsHide: true,
@@ -30,6 +31,20 @@ function runProcess(command, args, options, sendOutput) {
   });
 }
 
+const RESERVED_PYTHON_MODULES = new Set([
+  'django', 'test', 'tests', 'site', 'app', 'code', 'email', 'http', 'json',
+  'logging', 'os', 'sys', 'time', 'math', 'types', 'typing', 'unittest',
+  'venv', 'pip', 'setuptools', 'wheel', 'builtins', 'abc', 'ast', 'asyncio',
+  'collections', 'concurrent', 'configparser', 'contextlib', 'copy', 'csv',
+  'ctypes', 'datetime', 'decimal', 'enum', 'functools', 'glob', 'hashlib',
+  'html', 'importlib', 'inspect', 'io', 'itertools', 'locale', 'mimetypes',
+  'multiprocessing', 'operator', 'pathlib', 'pickle', 'platform', 'pprint',
+  'queue', 'random', 're', 'secrets', 'shutil', 'signal', 'socket', 'sqlite3',
+  'ssl', 'stat', 'statistics', 'string', 'struct', 'subprocess', 'tempfile',
+  'threading', 'traceback', 'urllib', 'uuid', 'warnings', 'weakref', 'xml',
+  'zipfile', 'zlib',
+]);
+
 function sanitizeIdentifier(name, fallback = 'app') {
   const cleaned = String(name || '')
     .toLowerCase()
@@ -38,6 +53,11 @@ function sanitizeIdentifier(name, fallback = 'app') {
     .replace(/_+/g, '_')
     .replace(/_$/, '');
   return cleaned || fallback;
+}
+
+function sanitizeDjangoPackageName(name, fallback = 'mysite') {
+  const base = sanitizeIdentifier(name, fallback);
+  return RESERVED_PYTHON_MODULES.has(base) ? `${base}_project` : base;
 }
 
 function sanitizeSlug(name, fallback = 'app') {
@@ -72,6 +92,15 @@ module.exports = {
 
     await fs.ensureDir(project.path);
 
+    if (await fs.pathExists(pythonExe)) {
+      await ensureWindowsPythonEnvironment(pythonDir, pythonVersion);
+      const pipPkgDir = path.join(pythonDir, 'Lib', 'site-packages', 'pip');
+      if (platform === 'win' && !await fs.pathExists(pipPkgDir) && this.managers?.binaryDownload?.bootstrapPip) {
+        sendOutput('Bootstrapping pip for Python...', 'info');
+        await this.managers.binaryDownload.bootstrapPip(pythonDir, platform, `python-${pythonVersion}`);
+      }
+    }
+
     const env = {
       ...process.env,
       PYTHONUNBUFFERED: '1',
@@ -79,7 +108,7 @@ module.exports = {
     };
 
     if (framework === 'django') {
-      const pkgName = sanitizeIdentifier(project.name, 'mysite');
+      const pkgName = sanitizeDjangoPackageName(project.name, 'mysite');
       sendOutput(`Scaffolding Django project "${pkgName}" with Python ${pythonVersion}...`, 'info');
 
       if (await fs.pathExists(pythonExe)) {

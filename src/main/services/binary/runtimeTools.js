@@ -1,7 +1,7 @@
 const path = require('path');
 const fs = require('fs-extra');
 const { spawn } = require('child_process');
-const { spawnAsync, killProcessesByPath } = require('../../utils/SpawnUtils');
+const SpawnUtils = require('../../utils/SpawnUtils');
 
 async function ensurePhpRuntimeReady(managers, phpDir, version) {
   if (process.platform !== 'win32' || !phpDir) {
@@ -119,7 +119,7 @@ module.exports = {
 
     if (process.platform === 'win32') {
       try {
-        await killProcessesByPath('node.exe', nodejsPath);
+        await SpawnUtils.killProcessesByPath('node.exe', nodejsPath);
       } catch (error) {
         this.managers?.log?.systemWarn('Failed to stop existing Node.js processes before reinstall', { error: error.message, nodejsPath });
       }
@@ -295,7 +295,7 @@ exit 1
     };
 
     try {
-      const { code, error, stderr } = await spawnAsync(phpPath, args, spawnOptions);
+      const { code, error, stderr } = await SpawnUtils.spawnAsync(phpPath, args, spawnOptions);
 
       if (code === 0) {
         return { stdout: '', stderr: '' };

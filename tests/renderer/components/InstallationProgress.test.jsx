@@ -71,6 +71,50 @@ describe('InstallationProgress', () => {
         expect(onFixManually).toHaveBeenCalledOnce();
     });
 
+    it('renders and triggers Retry Installation button on error when onRetry is provided', () => {
+        const onRetry = vi.fn();
+        render(
+            <InstallationProgress
+                {...defaultProps}
+                isComplete={true}
+                hasError={true}
+                onRetry={onRetry}
+            />
+        );
+        const retryBtn = screen.getByRole('button', { name: /Retry Installation/i });
+        expect(retryBtn).toBeInTheDocument();
+        fireEvent.click(retryBtn);
+        expect(onRetry).toHaveBeenCalledOnce();
+    });
+
+    it('shows WordPress-specific hint instead of composer install for WordPress errors', () => {
+        render(
+            <InstallationProgress
+                {...defaultProps}
+                projectType="wordpress"
+                isComplete={true}
+                hasError={true}
+            />
+        );
+        expect(screen.getByText(/wordpress\.org/i)).toBeInTheDocument();
+        expect(screen.queryByText(/composer install/i)).not.toBeInTheDocument();
+    });
+
+    it('shows pre-creation error banner when project was not created (no onFixManually)', () => {
+        render(
+            <InstallationProgress
+                {...defaultProps}
+                isComplete={true}
+                hasError={true}
+                onFixManually={null}
+                onRetry={null}
+            />
+        );
+        expect(screen.getByText(/Could not create project/i)).toBeInTheDocument();
+        expect(screen.queryByText(/has been created/i)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /Retry Installation/i })).not.toBeInTheDocument();
+    });
+
     it('renders Close button instead of Fix it Manually if no onFixManually provided', () => {
         const onClose = vi.fn();
         render(

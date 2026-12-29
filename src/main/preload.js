@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('devbox', {
     getAll: () => ipcRenderer.invoke('projects:getAll'),
     getById: (id) => ipcRenderer.invoke('projects:getById', id),
     create: (config) => ipcRenderer.invoke('projects:create', config),
+    retryInstall: (id) => ipcRenderer.invoke('projects:retryInstall', id),
     update: (id, config, options) => ipcRenderer.invoke('projects:update', id, config, options),
     reorder: (projectIds) => ipcRenderer.invoke('projects:reorder', projectIds),
     delete: (id, deleteFiles) => ipcRenderer.invoke('projects:delete', id, deleteFiles),

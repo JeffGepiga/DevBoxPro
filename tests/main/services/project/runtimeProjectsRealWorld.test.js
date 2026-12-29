@@ -146,6 +146,21 @@ describe('Python (Django/FastAPI/Flask), Go & Rust projects — real-world scena
           }),
         ])
       );
+
+      // Creating a second Django project when port 8000 is taken must sync the auto-incremented port into pythonStartCommand
+      const secondProject = await ctx.createProject({
+        name: 'Second Django',
+        path: path.join(tempRoot, 'second-django'),
+        type: 'python',
+        pythonFramework: 'django',
+        appPort: 8000,
+        pythonStartCommand: 'python manage.py runserver 127.0.0.1:8000',
+        installFresh: false,
+        services: { python: true, pythonVersion: '3.13' },
+      });
+      expect(secondProject.appPort).toBe(8001);
+      expect(secondProject.pythonStartCommand).toBe('python manage.py runserver 127.0.0.1:8001');
+      expect(secondProject.supervisor.processes[0].command).toBe('python manage.py runserver 127.0.0.1:8001');
     });
 
     it('creates Go and Rust projects with unique auto-incremented appPorts and blocks if runtime binary is missing', async () => {
@@ -225,6 +240,110 @@ describe('Python (Django/FastAPI/Flask), Go & Rust projects — real-world scena
       });
       expect(await fs.readFile(path.join(rustPath, 'Cargo.toml'), 'utf8')).toContain('axum = "0.8"');
       expect(await fs.readFile(path.join(rustPath, 'src', 'main.rs'), 'utf8')).toContain('axum::serve');
+    });
+
+    it('scaffolds Django, patches ALLOWED_HOSTS, and avoids reserved Python module names', async () => {
+      const { EventEmitter } = require('events');
+      const childProcess = require('child_process');
+      await installFakeRuntime('python', '3.13');
+      const pthFile = path.join(resourcePath, 'python', '3.13', platform, 'python313._pth');
+      if (process.platform === 'win32') {
+        await fs.writeFile(pthFile, 'python313.zip\n.\n\n# Uncomment to run site.main() automatically\n#import site\n', 'utf8');
+      }
+
+      const djangoPath = path.join(tempRoot, 'scaf-django');
+      const spawnCalls = [];
+      const spawnSpy = vi.spyOn(childProcess, 'spawn').mockImplementation((cmd, args, opts) => {
+        spawnCalls.push({ cmd, args, opts });
+        const proc = new EventEmitter();
+        proc.stdout = new EventEmitter();
+        proc.stderr = new EventEmitter();
+        setTimeout(async () => {
+          if (args.includes('startproject')) {
+            const pkgName = args[3];
+            const settingsFile = path.join(opts.cwd, pkgName, 'settings.py');
+            await fs.ensureDir(path.dirname(settingsFile));
+            await fs.writeFile(settingsFile, "DEBUG = True\nALLOWED_HOSTS = []\n", 'utf8');
+          }
+          proc.emit('close', 0);
+        }, 0);
+        return proc;
+      });
+
+      vi.resetModules();
+      const freshRuntimeFramework = require('../../../../src/main/services/project/installation/runtimeFramework');
+      const ctx = {
+        ...makeProjectManagerContext(),
+        ...freshRuntimeFramework,
+      };
+
+      await ctx.installPythonFramework({
+        name: 'Django',
+        domain: 'django.test',
+        path: djangoPath,
+        pythonFramework: 'django',
+        appPort: 8000,
+        services: { pythonVersion: '3.13' },
+      });
+
+      expect(spawnSpy).toHaveBeenCalledTimes(2);
+      expect(spawnCalls[0].args).toEqual(['-m', 'pip', 'install', 'django']);
+      expect(spawnCalls[1].args).toEqual(['-m', 'django', 'startproject', 'django_project', '.']);
+
+      const settingsContent = await fs.readFile(path.join(djangoPath, 'django_project', 'settings.py'), 'utf8');
+      expect(settingsContent).toContain("ALLOWED_HOSTS = ['localhost', '127.0.0.1', 'django.test']");
+      expect(await fs.readFile(path.join(djangoPath, 'requirements.txt'), 'utf8')).toContain('Django>=5.0');
+      if (process.platform === 'win32') {
+        const updatedPth = await fs.readFile(pthFile, 'utf8');
+        expect(updatedPth).toMatch(/^import site$/m);
+        expect(updatedPth).not.toMatch(/^#import site$/m);
+        const siteCustomize = await fs.readFile(
+          path.join(resourcePath, 'python', '3.13', platform, 'Lib', 'site-packages', 'sitecustomize.py'),
+          'utf8'
+        );
+        expect(siteCustomize).toContain('os.getcwd()');
+      }
+    });
+
+    it('fails cleanly when pip install django fails (e.g., network/DNS error or missing pip)', async () => {
+      const { EventEmitter } = require('events');
+      const childProcess = require('child_process');
+      await installFakeRuntime('python', '3.13');
+      const pthFile = path.join(resourcePath, 'python', '3.13', platform, 'python313._pth');
+      if (process.platform === 'win32') {
+        await fs.writeFile(pthFile, 'python313.zip\n.\n\n# Uncomment to run site.main() automatically\n#import site\n', 'utf8');
+      }
+
+      const djangoPath = path.join(tempRoot, 'scaf-django-fail');
+      const spawnSpy = vi.spyOn(childProcess, 'spawn').mockImplementation(() => {
+        const proc = new EventEmitter();
+        proc.stdout = new EventEmitter();
+        proc.stderr = new EventEmitter();
+        setTimeout(() => {
+          proc.stderr.emit('data', Buffer.from('ERROR: Could not find a version that satisfies the requirement django (DNS resolution failed)\n'));
+          proc.emit('close', 1);
+        }, 0);
+        return proc;
+      });
+
+      vi.resetModules();
+      const freshRuntimeFramework = require('../../../../src/main/services/project/installation/runtimeFramework');
+      const ctx = {
+        ...makeProjectManagerContext(),
+        ...freshRuntimeFramework,
+      };
+
+      await expect(ctx.installPythonFramework({
+        name: 'My Django',
+        domain: 'my-django.test',
+        path: djangoPath,
+        pythonFramework: 'django',
+        appPort: 8000,
+        services: { pythonVersion: '3.13' },
+      })).rejects.toThrow(/DNS resolution failed/i);
+
+      expect(spawnSpy).toHaveBeenCalledTimes(1);
+      expect(await fs.pathExists(path.join(djangoPath, 'requirements.txt'))).toBe(false);
     });
   });
 

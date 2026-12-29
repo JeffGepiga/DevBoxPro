@@ -34,6 +34,7 @@ const { ConfigStore } = require('./utils/ConfigStore');
 const pathResolver = require('./utils/PathResolver');
 const { cleanupStaleManagedWebServerProcesses } = require('./utils/StartupCleanup');
 const { showAndFocusWindow } = require('./utils/WindowUtils');
+const { createSplashWindow, closeSplashWindow } = require('./utils/SplashWindow');
 const { setupIpcHandlers } = require('./ipc/handlers');
 
 const GENERATED_CONFIG_SCHEMA_VERSION = 2;
@@ -60,6 +61,7 @@ if (!gotTheLock) {
 
 // Keep references to prevent garbage collection
 let mainWindow = null;
+let splashWindow = null;
 let tray = null;
 let pendingMainWindowPromise = null;
 
@@ -233,6 +235,8 @@ async function createWindow() {
   });
 
   mainWindow.once('ready-to-show', () => {
+    closeSplashWindow(splashWindow);
+    splashWindow = null;
     if (mainWindow && !(typeof mainWindow.isDestroyed === 'function' && mainWindow.isDestroyed())) {
       mainWindow.show();
     }
@@ -240,11 +244,15 @@ async function createWindow() {
 
   // Show window immediately in dev mode for debugging
   if (isDev) {
+    closeSplashWindow(splashWindow);
+    splashWindow = null;
     mainWindow.show();
   }
 
   // Fallback: show window after timeout if ready-to-show doesn't fire
   setTimeout(() => {
+    closeSplashWindow(splashWindow);
+    splashWindow = null;
     if (mainWindow && typeof mainWindow.isVisible === 'function' && !mainWindow.isVisible()) {
       mainWindow.show();
     }
@@ -444,6 +452,11 @@ async function startup() {
   try {
     const startTime = Date.now();
 
+    const splashIconPath = isDev
+      ? path.join(__dirname, '../../build/icon.png')
+      : path.join(path.dirname(app.getPath('exe')), 'icon.png');
+    splashWindow = createSplashWindow({ iconPath: splashIconPath });
+
     await checkAndMigrate();
 
     // Initialize critical managers only (fast)
@@ -552,6 +565,8 @@ async function startup() {
       }
     });
   } catch (error) {
+    closeSplashWindow(splashWindow);
+    splashWindow = null;
     managers.log?.systemError('Startup failed', { error: error.message, stack: error.stack });
     dialog.showErrorBox('DevBox Pro could not start', error.message);
     app.quit();

@@ -1,8 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Terminal, CheckCircle, XCircle, Loader2, Wrench } from 'lucide-react';
+import { Terminal, CheckCircle, XCircle, Loader2, Wrench, RotateCcw } from 'lucide-react';
 import clsx from 'clsx';
 
-function InstallationProgress({ isVisible, output, isComplete, hasError, onClose, onFixManually, projectName, projectType }) {
+function InstallationProgress({ isVisible, output, isComplete, hasError, onClose, onFixManually, onRetry, projectName, projectType }) {
   const outputRef = useRef(null);
 
   // Get display name for project type
@@ -25,6 +25,12 @@ function InstallationProgress({ isVisible, output, isComplete, hasError, onClose
   };
 
   const getRuntimeFixHint = (type) => {
+    if (type === 'wordpress') {
+      return {
+        text: 'Common fixes include: checking your internet connection to wordpress.org, verifying the folder is writable, or clicking ',
+        command: 'Retry Installation',
+      };
+    }
     if (type === 'go') {
       return {
         text: 'Common fixes include: checking your internet connection, verifying the Go toolchain is installed, or running ',
@@ -100,6 +106,15 @@ function InstallationProgress({ isVisible, output, isComplete, hasError, onClose
           </div>
           {isComplete && (
             <div className="flex items-center gap-2">
+              {hasError && onRetry && (
+                <button
+                  onClick={onRetry}
+                  className="btn-secondary flex items-center gap-2"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                  Retry Installation
+                </button>
+              )}
               {hasError && onFixManually && (
                 <button
                   onClick={onFixManually}
@@ -132,11 +147,17 @@ function InstallationProgress({ isVisible, output, isComplete, hasError, onClose
         {/* Error Help Message */}
         {isComplete && hasError && (
           <div className="px-6 py-3 bg-amber-50 dark:bg-amber-900/20 border-b border-amber-200 dark:border-amber-800">
-            <p className="text-sm text-amber-800 dark:text-amber-200">
-              <strong>Don't worry!</strong> Your project "{projectName || 'project'}" has been created.
-              You can fix the issue manually by opening a terminal in the project folder and running the failed command again.
-              {' '}{fixHint.text}<code className="bg-amber-100 dark:bg-amber-800 px-1 rounded">{fixHint.command}</code> manually.
-            </p>
+            {onFixManually ? (
+              <p className="text-sm text-amber-800 dark:text-amber-200">
+                <strong>Don't worry!</strong> Your project "{projectName || 'project'}" has been created.
+                You can retry the installation or fix the issue manually.
+                {' '}{fixHint.text}<code className="bg-amber-100 dark:bg-amber-800 px-1 rounded">{fixHint.command}</code>.
+              </p>
+            ) : (
+              <p className="text-sm text-amber-800 dark:text-amber-200">
+                <strong>Could not create project.</strong> Please review the error below, close this dialog, and adjust your project details before trying again.
+              </p>
+            )}
           </div>
         )}
 

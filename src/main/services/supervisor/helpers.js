@@ -2,6 +2,7 @@ const path = require('path');
 const fs = require('fs-extra');
 const { spawn } = require('child_process');
 const { isProductionMode } = require('../../../shared/deploymentMode');
+const { ensureWindowsPythonEnvironment } = require('../../utils/PythonUtils');
 
 module.exports = {
   async initialize() {
@@ -262,6 +263,7 @@ module.exports = {
       if (!await fs.pathExists(pythonPath)) {
         throw new Error(`Python ${pythonVersion} is not installed for this project`);
       }
+      await ensureWindowsPythonEnvironment(pythonDir, pythonVersion);
       command = pythonPath;
       args = tokens.slice(1);
       env = this.prependPath(envBase, [pythonDir, pythonScriptsDir]);
@@ -269,6 +271,7 @@ module.exports = {
       if (!await fs.pathExists(pythonPath)) {
         throw new Error(`Python ${pythonVersion} is not installed for this project`);
       }
+      await ensureWindowsPythonEnvironment(pythonDir, pythonVersion);
       command = pythonPath;
       args = ['-m', 'pip', ...tokens.slice(1)];
       env = this.prependPath(envBase, [pythonDir, pythonScriptsDir]);

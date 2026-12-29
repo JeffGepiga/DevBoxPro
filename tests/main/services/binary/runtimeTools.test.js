@@ -158,6 +158,28 @@ describe('binary/runtimeTools', () => {
     );
   });
 
+  it('reports stderr and exit code when Composer exits with a non-zero code', async () => {
+    const SpawnUtils = require('../../../../src/main/utils/SpawnUtils');
+    const ctx = makeContext();
+    const onOutput = vi.fn();
+    vi.spyOn(fs, 'pathExists').mockResolvedValue(true);
+    vi.spyOn(SpawnUtils, 'spawnAsync').mockResolvedValue({
+      code: 100,
+      stdout: '',
+      stderr: 'curl error 6 while downloading https://repo.packagist.org/packages.json: Could not resolve host: repo.packagist.org',
+    });
+
+    await expect(
+      ctx.runComposer('/projects', 'create-project laravel/laravel installation --prefer-dist --no-interaction', '8.4', onOutput)
+    ).rejects.toThrow('Could not resolve host: repo.packagist.org');
+
+    expect(onOutput).toHaveBeenCalledWith('Process exited with code 100', 'error');
+    expect(ctx.managers.log.systemError).toHaveBeenCalledWith(
+      '[runComposer] Process error',
+      expect.objectContaining({ error: expect.stringContaining('curl error 6') })
+    );
+  });
+
   it('returns guidance instead of downloading Git on macOS', async () => {
     const ctx = makeContext({
       getPlatform: vi.fn(() => 'mac'),

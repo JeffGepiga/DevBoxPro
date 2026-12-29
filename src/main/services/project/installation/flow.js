@@ -182,10 +182,58 @@ module.exports = {
       sendOutput('You can fix this manually:', 'info');
       sendOutput('   1. Click "I\'ll Fix It Manually" to go to your project', 'info');
       sendOutput('   2. Open a terminal in your project folder', 'info');
-      sendOutput('   3. Run: composer install', 'info');
-      sendOutput('   4. Run: php artisan key:generate (for Laravel)', 'info');
+      if (project.type === 'wordpress') {
+        sendOutput('   3. Check your internet connection to wordpress.org and click Retry Installation', 'info');
+      } else if (project.type === 'python') {
+        sendOutput('   3. Run: python -m pip install -r requirements.txt', 'info');
+      } else if (project.type === 'nodejs') {
+        sendOutput('   3. Run: npm install', 'info');
+      } else if (project.type === 'go') {
+        sendOutput('   3. Run: go mod tidy', 'info');
+      } else if (project.type === 'rust') {
+        sendOutput('   3. Run: cargo build', 'info');
+      } else {
+        sendOutput('   3. Run: composer install', 'info');
+        sendOutput('   4. Run: php artisan key:generate (for Laravel)', 'info');
+      }
       sendOutput(divider, 'info');
       sendOutput('', 'complete');
     }
+  },
+
+  async retryInstallation(projectId, mainWindow = null) {
+    const project = this.getProject(projectId);
+    if (!project) {
+      throw new Error(`Project not found: ${projectId}`);
+    }
+
+    if (project.installing) {
+      return { success: true, projectId, alreadyRunning: true };
+    }
+
+    // If the previous installation failed before completing, clean up any empty or partial
+    // leftover directory so Composer / Git / Django / Node.js / Go / Rust can retry cleanly.
+    if (project.needsManualSetup && project.installError && project.path && await fs.pathExists(project.path)) {
+      try {
+        await fs.remove(project.path);
+      } catch (cleanErr) {
+        this.managers.log?.systemWarn?.('Could not clean partial folder before retry', {
+          project: project.name,
+          error: cleanErr.message,
+        });
+      }
+    }
+
+    project.installError = null;
+    project.needsManualSetup = false;
+    project.installing = true;
+    this.updateProjectInStore(project);
+
+    // Run installation asynchronously so IPC returns immediately while output streams
+    this.runInstallation(project, mainWindow).catch((err) => {
+      this.managers.log?.systemError('Retry installation failed', { project: project.name, error: err.message });
+    });
+
+    return { success: true, projectId };
   },
 };

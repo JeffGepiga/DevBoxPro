@@ -108,6 +108,7 @@ module.exports = {
   },
   portable: {
     artifactName: 'DevBox-Pro-${version}.${ext}',
+    splashImage: 'build/splash.bmp',
   },
   mac: {
     target: [

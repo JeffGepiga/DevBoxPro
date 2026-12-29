@@ -2,6 +2,7 @@ const path = require('path');
 const fs = require('fs-extra');
 const unzipper = require('unzipper');
 const { spawn } = require('child_process');
+const { ensureWindowsPythonEnvironment } = require('../../utils/PythonUtils');
 
 module.exports = {
   async downloadPostgresql(version = '17') {
@@ -103,13 +104,7 @@ module.exports = {
       await this.extractArchive(downloadPath, extractPath, id);
 
       if (platform === 'win') {
-        const majorMinor = version.replace('.', '').replace('.', '');
-        const pthFile = path.join(extractPath, `python${majorMinor}._pth`);
-        if (await fs.pathExists(pthFile)) {
-          let content = await fs.readFile(pthFile, 'utf8');
-          content = content.replace('#import site', 'import site');
-          await fs.writeFile(pthFile, content);
-        }
+        await ensureWindowsPythonEnvironment(extractPath, version);
       }
 
       await this.bootstrapPip(extractPath, platform, id);

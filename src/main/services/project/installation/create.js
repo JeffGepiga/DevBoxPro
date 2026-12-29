@@ -103,7 +103,8 @@ module.exports = {
     }
 
     let nodePort = config.nodePort || 3000;
-    let appPort = config.appPort || (projectType === 'python' ? 8000 : projectType === 'go' || projectType === 'rust' ? 8080 : nodePort);
+    const requestedAppPort = config.appPort || (projectType === 'python' ? 8000 : projectType === 'go' || projectType === 'rust' ? 8080 : nodePort);
+    let appPort = requestedAppPort;
     if (isProxyProject) {
       const usedAppPorts = currentProjects
         .map((project) => project.appPort || project.nodePort)
@@ -190,13 +191,21 @@ module.exports = {
       nodeStartCommand: projectType === 'nodejs' ? (config.nodeStartCommand || 'npm start') : undefined,
       nodeFramework: projectType === 'nodejs' ? (config.nodeFramework || '') : undefined,
       pythonFramework: projectType === 'python' ? (config.pythonFramework || 'django') : undefined,
-      pythonStartCommand: projectType === 'python' ? (config.pythonStartCommand || (
-        (config.pythonFramework || 'django') === 'django'
-          ? `python manage.py runserver 127.0.0.1:${appPort}`
-          : (config.pythonFramework === 'fastapi'
-            ? `python -m uvicorn main:app --host 127.0.0.1 --port ${appPort} --reload`
-            : (config.pythonFramework === 'flask' ? 'python app.py' : 'python server.py'))
-      )) : undefined,
+      pythonStartCommand: projectType === 'python' ? (() => {
+        if (!config.pythonStartCommand) {
+          return (config.pythonFramework || 'django') === 'django'
+            ? `python manage.py runserver 127.0.0.1:${appPort}`
+            : (config.pythonFramework === 'fastapi'
+              ? `python -m uvicorn main:app --host 127.0.0.1 --port ${appPort} --reload`
+              : (config.pythonFramework === 'flask' ? 'python app.py' : 'python server.py'));
+        }
+        if (appPort !== requestedAppPort) {
+          return config.pythonStartCommand
+            .replace(new RegExp(`(runserver\\s+(?:127\\.0\\.0\\.1|0\\.0\\.0\\.0|localhost):)${requestedAppPort}\\b`), `$1${appPort}`)
+            .replace(new RegExp(`(--port\\s+)${requestedAppPort}\\b`), `$1${appPort}`);
+        }
+        return config.pythonStartCommand;
+      })() : undefined,
       goFramework: projectType === 'go' ? (config.goFramework || 'nethttp') : undefined,
       goStartCommand: projectType === 'go' ? (config.goStartCommand || 'go run .') : undefined,
       rustFramework: projectType === 'rust' ? (config.rustFramework || 'std') : undefined,
