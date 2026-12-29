@@ -19,57 +19,18 @@ DevBox Pro is an Electron desktop app with a React renderer and a Node.js main p
 
 ---
 
-## 🆕 What's New in v1.0.9
+## 🆕 What's New in v1.0.10
 
-### 🐹 Go Programming Language Binaries
-- **Multi-Version Support**: Install and manage **Go 1.24, 1.25, 1.26, and 1.27** side by side from **Binary Manager → Language**.
-- **Isolated `GOROOT` & CLI Shims**: Automatic `GOROOT` setup, direct `go` and `gofmt` terminal shims, custom `.zip`/`.tar.gz` imports, and safe in-place updates preserving `go.env`.
+### ✨ Startup & Portable Loading Experience
+- **Portable Extraction Splash Screen**: Shows a native Windows splash screen immediately while the portable `.exe` extracts.
+- **Startup Loading Window**: Displays a lightweight frameless loading indicator on launch until the main window is ready.
 
-### 🦀 Rust Programming Language & Cargo Binaries
-- **Standalone Multi-Version Toolchains**: Install and manage **Rust 1.99, 1.100, and 1.101** (`rustc`, `cargo`, `rustfmt`, `rust-std`) from **Binary Manager → Language**.
-- **Portable Windows Setup**: Bundles `rust-mingw` (`x86_64-pc-windows-gnu`) so Rust compiles out of the box on Windows without requiring Visual Studio Build Tools.
-- **Isolated `CARGO_HOME` & CLI Shims**: Per-version `CARGO_HOME` isolation, direct `rustc` and `cargo` terminal shims, custom archive imports, and safe in-place updates preserving `cargo-home/` tools and `config.toml`.
+### 🐍 Python & Django Fixes
+- **Automatic `pip` & `sys.path` Setup on Windows**: Automatically enables `import site` and `sitecustomize.py` for Windows embeddable Python so `pip` and local project imports work out of the box.
+- **Reserved Django Name Guard & Port Sync**: Prevents Django package name collisions with Python stdlib modules and keeps `pythonStartCommand` synced with auto-incremented `appPort` values.
 
-### 📦 Binary Manager UX & Service Hardening
-- **Enhanced Download Progress**: Live download speed, ETA, collapsed card progress indicators, and inline retry/cancel/dismiss controls.
-- **Hardened Services & Optimized Core**: Improved service lifecycle reliability and streamlined main-process IPC handlers.
-
----
-
-## 🆕 Highlights from v1.0.8
-
-### 🚀 Production Mode Support
-- **Dual Environment Profiles**: Switch between **Local Mode** (interactive debugging, detailed errors, single queue worker) and **Production Mode** (optimized performance, hardened security, multi-worker) globally or per project.
-- **Hierarchical Precedence**: Easily set a global deployment mode in Settings while allowing per-project overrides or inheriting global defaults.
-- **Production Environment Variables**: Injects `APP_ENV=production` and `NODE_ENV=production` across projects, web servers, and background supervisor workers.
-
-### ⚡ Performance & Caching Optimizations
-- **PHP OPcache & JIT**: Automatically enables OPcache (`opcache.enable=1`, `opcache.jit=1255`) and suppresses sensitive error output (`display_errors=Off`) in production.
-- **High-Performance FastCGI**: Automatically provisions up to 8 `PHP_FCGI_CHILDREN` in production for concurrent request handling.
-- **Optimized Database Settings**: MySQL production configuration applies `skip-name-resolve` and expands `innodb_buffer_pool_size` to 512MB.
-- **Secured Redis**: Configures mandatory password protection, a 256MB LRU memory cap (`allkeys-lru`), and disables high-risk admin commands like `FLUSHALL`.
-
-### 🛡️ Hardened Web Server Security
-- **Strict Transport Security (HSTS)**: Automatically attaches `Strict-Transport-Security` headers in HTTPS production mode.
-- **Defensive Headers**: Injects `X-Frame-Options: SAMEORIGIN`, `X-Content-Type-Options: nosniff`, and `X-XSS-Protection`.
-- **Information Leak Prevention**: Sets `server_tokens off` on Nginx and `ServerTokens Prod` / `ServerSignature Off` on Apache, and disables directory indexing (`Options -Indexes`).
-
-### 👷 Resilient Supervisor Queue Workers
-- **Production Queue Flags**: Pre-configures production workers with `--tries=3`, `--timeout=90`, `--memory=128`, and `--max-jobs=1000`.
-- **Code 0 Clean Exit Restarts**: Handles Laravel's clean job/time retirement (exit code 0) smoothly without treating it as a process death.
-- **Crash-Loop & Exponential Backoff**: Prevents CPU spikes and thrashing when misconfigured jobs fail repeatedly.
-- **Independent Multi-Instance Supervision**: Full lifecycle isolation for workers configured with `numprocs > 1`.
-
-### ⏰ Native Windows Task Scheduler Integration
-- **Windows Task Scheduler Service**: Integrates directly with Windows `schtasks.exe` to trigger `php artisan schedule:run` every minute on Windows client servers.
-- **Silent Background Execution**: Runs via an optimized VBScript launcher through `wscript.exe`, eliminating disruptive black CMD popups every 60 seconds.
-- **Management & Status Controls**: Dedicated scheduler dashboard card in Project Details to view status, inspect execution logs, clear logs, and manually trigger "Run Now".
-
-### 🔄 Safe In-Place Binary Updates
-- **One-Click In-Place Upgrades**: Safely upgrade installed packages (PHP, Node.js, Python, MySQL, MariaDB) in-place without manual file deletion or path reconfiguration.
-- **Automated Configuration Preservation**: Preserves customized `php.ini` directives (e.g., `memory_limit`, `upload_max_filesize`), custom PHP extensions in `ext/`, CA certificates (`cacert.pem`), and global Node.js npm packages.
-- **Zero File-Lock / EPERM Failures**: Automatically detects and stops running background services (including phpMyAdmin and database daemons) and active project workers that hold file locks on Windows DLLs (like `libcrypto-3-x64.dll`).
-- **Resilient Retry & Auto-Restart**: Features a 5-attempt retry loop with exponential backoff and Windows CIM process termination, then automatically brings all temporarily stopped services and projects back online immediately after binary replacement.
+### 🔄 Installation Modal Improvements
+- **Retry Installation**: One-click retry for failed installations across all frameworks and languages, with automatic cleanup of partial folders and framework-aware troubleshooting hints.
 
 ---
 
