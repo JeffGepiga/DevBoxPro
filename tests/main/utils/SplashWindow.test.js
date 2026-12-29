@@ -35,16 +35,19 @@ describe('utils/SplashWindow', () => {
   it('closes an active splash window safely', () => {
     const mockWin = {
       isDestroyed: vi.fn(() => false),
+      destroy: vi.fn(),
       close: vi.fn(),
     };
     closeSplashWindow(mockWin);
-    expect(mockWin.close).toHaveBeenCalledTimes(1);
+    expect(mockWin.destroy).toHaveBeenCalledTimes(1);
 
     const destroyedWin = {
       isDestroyed: vi.fn(() => true),
+      destroy: vi.fn(),
       close: vi.fn(),
     };
     closeSplashWindow(destroyedWin);
+    expect(destroyedWin.destroy).not.toHaveBeenCalled();
     expect(destroyedWin.close).not.toHaveBeenCalled();
   });
 });

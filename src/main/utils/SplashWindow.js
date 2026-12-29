@@ -105,8 +105,10 @@ function createSplashWindow({ iconPath } = {}) {
     movable: false,
     minimizable: false,
     maximizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
     center: true,
-    show: true,
+    show: false,
     icon,
     backgroundColor: isDark ? '#0f172a' : '#ffffff',
     webPreferences: {
@@ -116,6 +118,12 @@ function createSplashWindow({ iconPath } = {}) {
     },
   });
 
+  splash.once('ready-to-show', () => {
+    if (!splash.isDestroyed()) {
+      splash.show();
+    }
+  });
+
   const html = buildSplashHtml({ iconDataUrl, isDark });
   void splash.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`);
   return splash;
@@ -123,7 +131,11 @@ function createSplashWindow({ iconPath } = {}) {
 
 function closeSplashWindow(splashWindow) {
   if (splashWindow && typeof splashWindow.isDestroyed === 'function' && !splashWindow.isDestroyed()) {
-    splashWindow.close();
+    if (typeof splashWindow.destroy === 'function') {
+      splashWindow.destroy();
+    } else if (typeof splashWindow.close === 'function') {
+      splashWindow.close();
+    }
   }
 }
 

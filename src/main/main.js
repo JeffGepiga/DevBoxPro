@@ -166,6 +166,19 @@ async function createWindow() {
     show: false,
   });
 
+  let mainWindowShown = false;
+  const showMainAndCloseSplash = () => {
+    closeSplashWindow(splashWindow);
+    splashWindow = null;
+    if (!mainWindowShown && mainWindow && !(typeof mainWindow.isDestroyed === 'function' && mainWindow.isDestroyed())) {
+      mainWindowShown = true;
+      mainWindow.show();
+    }
+  };
+
+  // Register ready-to-show BEFORE loading the renderer so the event is never missed
+  mainWindow.once('ready-to-show', showMainAndCloseSplash);
+
   // Load the app
   if (isDev) {
     await mainWindow.loadURL('http://localhost:3000');
@@ -234,28 +247,14 @@ async function createWindow() {
     }
   });
 
-  mainWindow.once('ready-to-show', () => {
-    closeSplashWindow(splashWindow);
-    splashWindow = null;
-    if (mainWindow && !(typeof mainWindow.isDestroyed === 'function' && mainWindow.isDestroyed())) {
-      mainWindow.show();
-    }
-  });
-
-  // Show window immediately in dev mode for debugging
+  // Ensure main window is shown once load finishes (covers dev mode or if ready-to-show fired early)
   if (isDev) {
-    closeSplashWindow(splashWindow);
-    splashWindow = null;
-    mainWindow.show();
+    showMainAndCloseSplash();
   }
 
   // Fallback: show window after timeout if ready-to-show doesn't fire
   setTimeout(() => {
-    closeSplashWindow(splashWindow);
-    splashWindow = null;
-    if (mainWindow && typeof mainWindow.isVisible === 'function' && !mainWindow.isVisible()) {
-      mainWindow.show();
-    }
+    showMainAndCloseSplash();
   }, 3000);
 
   mainWindow.on('close', (event) => {
