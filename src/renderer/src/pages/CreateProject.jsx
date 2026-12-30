@@ -28,6 +28,7 @@ import {
   Loader2,
   Plus,
   RefreshCw,
+  Shield,
 } from 'lucide-react';
 import clsx from 'clsx';
 
@@ -2407,6 +2408,55 @@ function StepServices({ formData, updateFormData, binariesStatus }) {
 }
 
 function StepDomain({ formData, updateFormData, binariesStatus, serviceConfig, defaultTld = 'test' }) {
+  const { showAlert } = useModal();
+  const [rootCATrusted, setRootCATrusted] = useState(null);
+  const [trustingCA, setTrustingCA] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const checkTrust = async () => {
+      try {
+        const result = await window.devbox?.ssl?.isRootCATrusted?.();
+        if (mounted && result && typeof result.trusted === 'boolean') {
+          setRootCATrusted(result.trusted);
+        }
+      } catch {
+        // Ignore check errors
+      }
+    };
+    checkTrust();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleTrustRootCA = async () => {
+    if (trustingCA) return;
+    setTrustingCA(true);
+    try {
+      const result = await window.devbox?.ssl?.trustRootCA?.();
+      if (result?.success) {
+        setRootCATrusted(true);
+      } else {
+        await showAlert({
+          title: 'Could Not Trust Root CA',
+          message: result?.manual
+            ? `${result.error || 'Trusting the certificate was cancelled or failed.'}\n\n${result.manual}`
+            : (result?.error || 'Failed to trust the Root CA certificate.'),
+          type: 'warning',
+        });
+      }
+    } catch (error) {
+      await showAlert({
+        title: 'Error',
+        message: error?.message || 'Failed to trust the Root CA certificate.',
+        type: 'error',
+      });
+    } finally {
+      setTrustingCA(false);
+    }
+  };
+
   const suggestedDomain = formData.name
     ? `${formData.name.toLowerCase().replace(/\s+/g, '-')}.${defaultTld}`
     : '';
@@ -2651,6 +2701,42 @@ function StepDomain({ formData, updateFormData, binariesStatus, serviceConfig, d
               </p>
             </div>
           </label>
+
+          {formData.ssl && rootCATrusted === false && (
+            <div className="mt-3 p-3 rounded-lg border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 text-xs text-amber-800 dark:text-amber-200">
+                <Shield className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>
+                  Local Root CA is not trusted yet. Trust it once so browsers load your HTTPS site without security warnings.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleTrustRootCA}
+                disabled={trustingCA}
+                className="btn-primary text-xs py-1.5 px-3 shrink-0"
+              >
+                {trustingCA ? (
+                  <>
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    Trusting...
+                  </>
+                ) : (
+                  <>
+                    <Shield className="w-3.5 h-3.5" />
+                    Trust Root CA
+                  </>
+                )}
+              </button>
+            </div>
+          )}
+
+          {formData.ssl && rootCATrusted === true && (
+            <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-green-600 dark:text-green-400">
+              <Check className="w-3.5 h-3.5" />
+              DevBox Pro Root CA is trusted by your system
+            </p>
+          )}
         </div>
 
         {/* Document Root */}
