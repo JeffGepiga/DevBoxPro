@@ -100,6 +100,9 @@ contextBridge.exposeInMainWorld('devbox', {
     createCertificate: (domains) => ipcRenderer.invoke('ssl:createCertificate', domains),
     deleteCertificate: (domain) => ipcRenderer.invoke('ssl:deleteCertificate', domain),
     trustCertificate: (domain) => ipcRenderer.invoke('ssl:trustCertificate', domain),
+    trustRootCA: () => ipcRenderer.invoke('ssl:trustRootCA'),
+    isRootCATrusted: () => ipcRenderer.invoke('ssl:isRootCATrusted'),
+    getRootCAPath: () => ipcRenderer.invoke('ssl:getRootCAPath'),
   },
 
   // Supervisor operations

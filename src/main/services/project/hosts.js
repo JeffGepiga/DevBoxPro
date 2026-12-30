@@ -29,6 +29,17 @@ function isLoopbackAddress(address = '') {
   return address === '127.0.0.1' || address === '::1';
 }
 
+function formatElevationError(domain, rawError = '') {
+  const message = String(rawError || '').trim();
+  const isDeclined = /user did not grant permission|cancel|denied|elevation/i.test(message);
+
+  if (isDeclined) {
+    return `Administrator approval is required to add ${domain} to the hosts file. Please approve the prompt and try again.`;
+  }
+
+  return message || 'Failed to update hosts file';
+}
+
 module.exports = {
   async updateHostsFile(project) {
     if (process.env.PLAYWRIGHT_TEST === 'true') return;
@@ -166,8 +177,9 @@ module.exports = {
             try { await fs.remove(workDir); } catch (cleanupError) { }
 
             if (error) {
+              const friendlyError = formatElevationError(domain, error.message);
               this.managers.log?.systemWarn('Could not update hosts file automatically', { error: error.message });
-              resolve({ success: false, error: error.message });
+              resolve({ success: false, error: friendlyError, code: 'ELEVATION_DENIED' });
             } else {
               resolve({ success: true });
             }
@@ -184,8 +196,9 @@ module.exports = {
           try { await fs.remove(workDir); } catch (cleanupError) { }
 
           if (error) {
+            const friendlyError = formatElevationError(domain, error.message);
             this.managers.log?.systemWarn('Could not update hosts file automatically', { error: error.message });
-            resolve({ success: false, error: error.message });
+            resolve({ success: false, error: friendlyError, code: 'ELEVATION_DENIED' });
           } else {
             resolve({ success: true });
           }

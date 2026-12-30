@@ -111,4 +111,22 @@ describe('PathResolver', () => {
             pathResolver.__resetForTests();
         }
     });
+
+    it('stores resources under ~/.devbox-pro/resources in Microsoft Store (MSIX) builds', () => {
+        const originalWindowsStore = process.windowsStore;
+        process.windowsStore = true;
+        pathResolver.__resetForTests();
+
+        try {
+            expect(pathResolver.getDataPath(app)).toBe(path.join(os.homedir(), '.devbox-pro'));
+            expect(pathResolver.getResourcesPath(app)).toBe(path.join(os.homedir(), '.devbox-pro', 'resources'));
+        } finally {
+            if (originalWindowsStore === undefined) {
+                delete process.windowsStore;
+            } else {
+                process.windowsStore = originalWindowsStore;
+            }
+            pathResolver.__resetForTests();
+        }
+    });
 });

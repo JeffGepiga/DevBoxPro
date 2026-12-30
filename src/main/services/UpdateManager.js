@@ -116,11 +116,28 @@ class UpdateManager {
     }
 
     /**
+     * Check if running as a Microsoft Store (MSIX/AppX) packaged build
+     */
+    isWindowsStoreBuild() {
+        return Boolean(process.windowsStore);
+    }
+
+    /**
      * Check for updates
      * @returns {Promise<Object>} Update check result
      */
     async checkForUpdates() {
         try {
+            if (this.isWindowsStoreBuild()) {
+                return {
+                    success: true,
+                    updateAvailable: false,
+                    managedByStore: true,
+                    currentVersion: app.getVersion(),
+                    message: 'Updates are managed automatically by the Microsoft Store',
+                };
+            }
+
             // In development, there's no update to check
             if (!app.isPackaged) {
                 return {
@@ -167,6 +184,14 @@ class UpdateManager {
      */
     async downloadUpdate() {
         try {
+            if (this.isWindowsStoreBuild()) {
+                return {
+                    success: false,
+                    managedByStore: true,
+                    error: 'Updates are managed automatically by the Microsoft Store',
+                };
+            }
+
             if (!this.updateInfo) {
                 return {
                     success: false,
@@ -201,7 +226,7 @@ class UpdateManager {
      * Install the downloaded update and restart the app
      */
     async quitAndInstall() {
-        if (!this.updateDownloaded) {
+        if (this.isWindowsStoreBuild() || !this.updateDownloaded) {
             return;
         }
 
@@ -288,6 +313,14 @@ class UpdateManager {
      * @returns {Promise<Object>} Result
      */
     async downloadAndInstallVersion(version, downloadUrl) {
+        if (this.isWindowsStoreBuild()) {
+            return {
+                success: false,
+                managedByStore: true,
+                error: 'Version rollbacks are disabled for Microsoft Store installations',
+            };
+        }
+
         if (!app.isPackaged) {
             return { success: false, error: 'Cannot install versions in development mode' };
         }
@@ -419,6 +452,7 @@ class UpdateManager {
             } : null,
             downloadProgress: this.downloadProgress,
             isDevelopment: !app.isPackaged,
+            isWindowsStore: this.isWindowsStoreBuild(),
         };
     }
 }

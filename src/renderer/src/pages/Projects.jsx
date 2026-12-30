@@ -30,6 +30,7 @@ import {
   Cpu,
   Globe,
   GripVertical,
+  Shield,
 } from 'lucide-react';
 import clsx from 'clsx';
 import ImportProjectModal from '../components/ImportProjectModal';
@@ -219,6 +220,66 @@ function Projects() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [moveModal, setMoveModal] = useState({ open: false, project: null });
   const [isMoving, setIsMoving] = useState(false);
+  const [rootCATrusted, setRootCATrusted] = useState(true);
+  const [sslBannerDismissed, setSslBannerDismissed] = useState(
+    () => sessionStorage.getItem('devbox_ssl_banner_dismissed') === '1'
+  );
+  const [trustingCA, setTrustingCA] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    const checkRootCATrust = async () => {
+      try {
+        const result = await window.devbox?.ssl?.isRootCATrusted?.();
+        if (mounted && result && typeof result.trusted === 'boolean') {
+          setRootCATrusted(result.trusted);
+        }
+      } catch {
+        // Ignore check errors
+      }
+    };
+    checkRootCATrust();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const handleTrustRootCA = async () => {
+    if (trustingCA) return;
+    setTrustingCA(true);
+    try {
+      const result = await window.devbox?.ssl?.trustRootCA?.();
+      if (result?.success) {
+        setRootCATrusted(true);
+        await showAlert({
+          title: 'Root CA Trusted',
+          message: 'DevBox Pro Root CA is now trusted. Restart your browser if HTTPS warnings still appear.',
+          type: 'success',
+        });
+      } else {
+        await showAlert({
+          title: 'Could Not Trust Root CA',
+          message: result?.manual
+            ? `${result.error || 'Trusting the certificate was cancelled or failed.'}\n\n${result.manual}`
+            : (result?.error || 'Failed to trust the Root CA certificate.'),
+          type: 'warning',
+        });
+      }
+    } catch (error) {
+      await showAlert({
+        title: 'Error',
+        message: error?.message || 'Failed to trust the Root CA certificate.',
+        type: 'error',
+      });
+    } finally {
+      setTrustingCA(false);
+    }
+  };
+
+  const handleDismissSslBanner = () => {
+    setSslBannerDismissed(true);
+    sessionStorage.setItem('devbox_ssl_banner_dismissed', '1');
+  };
 
   const [draggedItemId, setDraggedItemId] = useState(null);
   const [dragOverItemId, setDragOverItemId] = useState(null);
@@ -494,6 +555,51 @@ function Projects() {
           </Link>
         </div>
       </div>
+
+      {/* SSL Root CA Trust Banner */}
+      {!rootCATrusted && !sslBannerDismissed && projects.some((p) => p.ssl) && (
+        <div className="mb-6 card border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-900/20 px-4 py-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <Shield className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0" />
+            <div>
+              <p className="text-sm font-medium text-amber-900 dark:text-amber-200">
+                Trust DevBox Pro Root CA for local HTTPS
+              </p>
+              <p className="text-xs text-amber-700 dark:text-amber-300">
+                Trust the local Root CA certificate once so your HTTPS projects load without browser security warnings.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={handleTrustRootCA}
+              disabled={trustingCA}
+              className="btn-primary text-xs py-1.5 px-3"
+            >
+              {trustingCA ? (
+                <>
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  Trusting...
+                </>
+              ) : (
+                <>
+                  <Shield className="w-3.5 h-3.5" />
+                  Trust Root CA
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={handleDismissSslBanner}
+              className="p-1 text-amber-600 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-200"
+              title="Dismiss for this session"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Discovered Projects Section */}
       {discoveredProjects.length > 0 && (

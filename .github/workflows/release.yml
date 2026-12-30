@@ -30,6 +30,16 @@ jobs:
         working-directory: src/renderer
         run: npm ci
 
+      - name: Download Visual C++ Redistributable (x64)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path vcredist | Out-Null
+          Invoke-WebRequest -Uri "https://aka.ms/vs/17/release/vc_redist.x64.exe" -OutFile "vcredist/VC_redist.x64.exe"
+          $sig = Get-AuthenticodeSignature "vcredist/VC_redist.x64.exe"
+          if ($sig.Status -ne "Valid") {
+            throw "Downloaded VC_redist.x64.exe failed Authenticode signature verification: $($sig.Status)"
+          }
+
       - name: Build Windows installer and portable exe
         run: npm run build:win -- --publish never
 

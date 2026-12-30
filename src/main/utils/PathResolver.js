@@ -124,6 +124,14 @@ function getResourcesPath(app) {
     return path.join(portableRoot, 'resources-user');
   }
 
+  // Under Microsoft Store (MSIX), %APPDATA% (userData) is virtualized inside the package
+  // container, so external terminals running CLI shims cannot see binaries stored there.
+  // Store downloaded runtimes under ~/.devbox-pro/resources so both DevBox Pro and
+  // external shells share the exact same non-virtualized path.
+  if (process.windowsStore) {
+    return path.join(os.homedir(), '.devbox-pro', 'resources');
+  }
+
   return path.join(app.getPath('userData'), 'resources');
 }
 

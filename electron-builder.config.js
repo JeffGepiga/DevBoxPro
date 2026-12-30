@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const localElectronDist = path.resolve(__dirname, 'node_modules/electron/dist');
+const isAppxBuild = process.argv.includes('appx') || process.env.MS_STORE_BUILD === 'true';
 
 /**
  * @type {import('electron-builder').Configuration}
@@ -11,6 +12,12 @@ module.exports = {
   appId: 'com.devbox.pro',
   productName: 'DevBox Pro',
   copyright: 'Copyright © 2024 DevBox Pro',
+  protocols: [
+    {
+      name: 'DevBox Pro Protocol',
+      schemes: ['devbox'],
+    },
+  ],
   asar: true,
   // Reuse the local Electron binary when present (avoids re-downloading 138MB locally),
   // but fall back to electron-builder's automatic download in CI when node_modules/electron/dist isn't populated.
@@ -55,7 +62,8 @@ module.exports = {
     {
       from: 'vcredist',
       to: 'vcredist',
-      filter: ['**/*'],
+      // MSIX packages do not run NSIS/VC_redist.x64.exe; keep only the VC++ runtime DLLs
+      filter: isAppxBuild ? ['**/*.dll'] : ['**/*'],
     },
     {
       from: 'resources/php',
@@ -109,6 +117,18 @@ module.exports = {
   portable: {
     artifactName: 'DevBox-Pro-${version}.${ext}',
     splashImage: 'build/splash.bmp',
+  },
+  appx: {
+    applicationId: 'DevBoxPro',
+    // Microsoft Partner Center (Product management -> Product identity)
+    identityName: process.env.MS_STORE_IDENTITY_NAME || 'JeffreyGepiga.DevBoxPro',
+    publisher: process.env.MS_STORE_PUBLISHER || 'CN=96B08F33-8484-4206-8B54-06AAF52B1C8B',
+    publisherDisplayName: process.env.MS_STORE_PUBLISHER_DISPLAY_NAME || 'Jeffrey Gepiga',
+    displayName: 'DevBox Pro',
+    backgroundColor: '#0f172a',
+    showNameOnTiles: true,
+    languages: ['en-US'],
+    artifactName: 'DevBox-Pro-${version}-${arch}.${ext}',
   },
   mac: {
     target: [

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const fs = require('fs-extra');
+require('../../../helpers/mockElectronCjs');
 
 const hosts = require('../../../../src/main/services/project/hosts');
 
@@ -114,5 +115,23 @@ describe('project/hosts', () => {
       success: false,
       error: 'Domain app.test already exists in the hosts file and points to 10.0.0.20. Please remove the existing entry or choose a different domain.',
     });
+  });
+
+  it('returns a clear actionable error message when UAC elevation is declined', async () => {
+    const sudo = require('sudo-prompt');
+    const ctx = makeContext({
+      addToHostsFile: hosts.addToHostsFile,
+    });
+    process.env.PLAYWRIGHT_TEST = 'false';
+    vi.spyOn(fs, 'readFile').mockResolvedValue('127.0.0.1 existing.test\n');
+    vi.spyOn(sudo, 'exec').mockImplementation((_cmd, _opts, cb) => {
+      cb(new Error('User did not grant permission.'));
+    });
+
+    const result = await ctx.addToHostsFile('demo.test');
+
+    expect(result.success).toBe(false);
+    expect(result.code).toBe('ELEVATION_DENIED');
+    expect(result.error).toContain('Administrator approval is required to add demo.test to the hosts file');
   });
 });

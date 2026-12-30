@@ -770,6 +770,56 @@ function CliSettings() {
 }
 
 function NetworkSettings({ settings, updateSetting }) {
+  const { showAlert } = useModal();
+  const [rootCATrusted, setRootCATrusted] = useState(null);
+  const [trustingCA, setTrustingCA] = useState(false);
+
+  const checkRootCATrust = async () => {
+    try {
+      const result = await window.devbox?.ssl?.isRootCATrusted?.();
+      setRootCATrusted(Boolean(result?.trusted));
+    } catch {
+      setRootCATrusted(false);
+    }
+  };
+
+  useEffect(() => {
+    checkRootCATrust();
+  }, []);
+
+  const handleTrustRootCA = async () => {
+    if (trustingCA) return;
+    setTrustingCA(true);
+    try {
+      const result = await window.devbox?.ssl?.trustRootCA?.();
+      if (result?.success) {
+        setRootCATrusted(true);
+        await showAlert({
+          title: 'Root CA Trusted',
+          message: 'DevBox Pro Root CA is now trusted. Restart your browser if HTTPS warnings still appear.',
+          type: 'success',
+        });
+      } else {
+        await checkRootCATrust();
+        await showAlert({
+          title: 'Could Not Trust Root CA',
+          message: result?.manual
+            ? `${result.error || 'Trusting the certificate was cancelled or failed.'}\n\n${result.manual}`
+            : (result?.error || 'Failed to trust the Root CA certificate.'),
+          type: 'warning',
+        });
+      }
+    } catch (error) {
+      await showAlert({
+        title: 'Error',
+        message: error?.message || 'Failed to trust the Root CA certificate.',
+        type: 'error',
+      });
+    } finally {
+      setTrustingCA(false);
+    }
+  };
+
   return (
     <div className="space-y-6">
       <div className="card p-6">
@@ -1026,22 +1076,67 @@ function NetworkSettings({ settings, updateSetting }) {
         <h3 className="text-lg font-semibold text-gray-900 dark:text-white mb-4">
           SSL
         </h3>
-        <label className="flex items-center justify-between">
-          <div>
-            <p className="font-medium text-gray-900 dark:text-white">
-              Enable SSL by default
-            </p>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
-              Generate SSL certificates for new projects automatically
-            </p>
+        <div className="space-y-4">
+          <label className="flex items-center justify-between">
+            <div>
+              <p className="font-medium text-gray-900 dark:text-white">
+                Enable SSL by default
+              </p>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Generate SSL certificates for new projects automatically
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              checked={settings.sslEnabled ?? true}
+              onChange={(e) => updateSetting('sslEnabled', e.target.checked)}
+              className="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+            />
+          </label>
+
+          <div className="pt-4 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between gap-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <p className="font-medium text-gray-900 dark:text-white">
+                  Root CA Certificate
+                </p>
+                {rootCATrusted === true && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300">
+                    <CheckCircle className="w-3 h-3" />
+                    Trusted
+                  </span>
+                )}
+                {rootCATrusted === false && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+                    <AlertTriangle className="w-3 h-3" />
+                    Not Trusted
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                Trust the DevBox Pro Root CA so local HTTPS (.test) sites load without browser warnings
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleTrustRootCA}
+              disabled={trustingCA}
+              className="btn-secondary shrink-0"
+            >
+              {trustingCA ? (
+                <>
+                  <RefreshCw className="w-4 h-4 animate-spin" />
+                  Trusting...
+                </>
+              ) : (
+                <>
+                  <Shield className="w-4 h-4" />
+                  {rootCATrusted ? 'Re-trust Root CA' : 'Trust Root CA'}
+                </>
+              )}
+            </button>
           </div>
-          <input
-            type="checkbox"
-            checked={settings.sslEnabled ?? true}
-            onChange={(e) => updateSetting('sslEnabled', e.target.checked)}
-            className="w-5 h-5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
-          />
-        </label>
+        </div>
       </div>
     </div>
   );
@@ -1264,6 +1359,7 @@ function AdvancedSettings({ settings, updateSetting, onExport, onImport }) {
   const [downloadProgress, setDownloadProgress] = useState(null);
   const [updateDownloaded, setUpdateDownloaded] = useState(false);
   const [currentVersion, setCurrentVersion] = useState(null);
+  const [isWindowsStore, setIsWindowsStore] = useState(false);
 
   // Version history / rollback state
   const [showVersionHistory, setShowVersionHistory] = useState(false);
@@ -1295,10 +1391,18 @@ function AdvancedSettings({ settings, updateSetting, onExport, onImport }) {
     loadConfigInfo();
     loadAppDataPath();
 
-    // Load current app version
+    // Load current app version and update status
     const loadVersion = async () => {
       const version = await window.devbox?.system?.getAppVersion?.();
       setCurrentVersion(version);
+      try {
+        const status = await window.devbox?.update?.getStatus?.();
+        if (status?.isWindowsStore) {
+          setIsWindowsStore(true);
+        }
+      } catch {
+        // Ignore status check errors
+      }
     };
     loadVersion();
 
@@ -1530,9 +1634,12 @@ function AdvancedSettings({ settings, updateSetting, onExport, onImport }) {
                 <h4 className="font-medium text-gray-900 dark:text-white">DevBox Pro</h4>
               </div>
               <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                Updates are downloaded from GitHub Releases
+                {isWindowsStore
+                  ? 'Installed via Microsoft Store — updates are managed automatically by Microsoft Store'
+                  : 'Updates are downloaded from GitHub Releases'}
               </p>
             </div>
+            {!isWindowsStore && (
             <div className="flex gap-2">
               {updateDownloaded ? (
                 <button
@@ -1572,6 +1679,7 @@ function AdvancedSettings({ settings, updateSetting, onExport, onImport }) {
                 </button>
               )}
             </div>
+            )}
           </div>
 
           {/* Download Progress */}
@@ -1646,7 +1754,8 @@ function AdvancedSettings({ settings, updateSetting, onExport, onImport }) {
           )}
         </div>
 
-        {/* Version History / Rollback */}
+        {/* Version History / Rollback (disabled in Microsoft Store builds) */}
+        {!isWindowsStore && (
         <div className="mt-4 border-t border-gray-100 dark:border-gray-700 pt-4">
           <button
             onClick={handleLoadVersionHistory}
@@ -1825,6 +1934,7 @@ function AdvancedSettings({ settings, updateSetting, onExport, onImport }) {
             </div>
           )}
         </div>
+        )}
       </div>
 
       {/* Remote Updates Section */}

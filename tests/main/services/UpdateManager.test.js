@@ -5,7 +5,7 @@
  * and method behavior in different states. Uses mock electron-updater injected
  * via mockElectronCjs.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 const { mockAutoUpdater } = require('../../helpers/mockElectronCjs');
 const { UpdateManager } = require('../../../src/main/services/UpdateManager');
@@ -180,6 +180,48 @@ describe('UpdateManager', () => {
             um.mainWindow = { isDestroyed: () => true, webContents: { send: vi.fn() } };
             um._sendEvent('update:status', {});
             expect(um.mainWindow.webContents.send).not.toHaveBeenCalled();
+        });
+    });
+
+    // ═══════════════════════════════════════════════════════════════════
+    // Microsoft Store (process.windowsStore) gating
+    // ═══════════════════════════════════════════════════════════════════
+
+    describe('Microsoft Store builds (process.windowsStore)', () => {
+        const originalWindowsStore = process.windowsStore;
+
+        afterEach(() => {
+            if (originalWindowsStore === undefined) {
+                delete process.windowsStore;
+            } else {
+                process.windowsStore = originalWindowsStore;
+            }
+        });
+
+        it('disables update checks, downloads, rollbacks, and exposes isWindowsStore=true', async () => {
+            process.windowsStore = true;
+            um.updateInfo = { version: '2.0.0' };
+            um.updateDownloaded = true;
+
+            expect(um.getStatus().isWindowsStore).toBe(true);
+
+            const checkRes = await um.checkForUpdates();
+            expect(checkRes.success).toBe(true);
+            expect(checkRes.updateAvailable).toBe(false);
+            expect(checkRes.managedByStore).toBe(true);
+            expect(mockAutoUpdater.checkForUpdates).not.toHaveBeenCalled();
+
+            const downloadRes = await um.downloadUpdate();
+            expect(downloadRes.success).toBe(false);
+            expect(downloadRes.managedByStore).toBe(true);
+            expect(mockAutoUpdater.downloadUpdate).not.toHaveBeenCalled();
+
+            await um.quitAndInstall();
+            expect(mockAutoUpdater.quitAndInstall).not.toHaveBeenCalled();
+
+            const rollbackRes = await um.downloadAndInstallVersion('1.0.0', 'https://example.com/setup.exe');
+            expect(rollbackRes.success).toBe(false);
+            expect(rollbackRes.managedByStore).toBe(true);
         });
     });
 });

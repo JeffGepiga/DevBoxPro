@@ -346,4 +346,25 @@ describe('SslManager', () => {
             expect(certs['site2.test']).toBeDefined();
         });
     });
+
+    // ═══════════════════════════════════════════════════════════════════
+    // initialize() & isRootCATrusted()
+    // ═══════════════════════════════════════════════════════════════════
+
+    describe('initialize() deferred trust', () => {
+        it('creates Root CA without automatically prompting for OS trust on first launch', async () => {
+            mockConfigStore.getDataPath = vi.fn(() => tmpDir);
+            const trustSpy = vi.spyOn(ssl, 'promptTrustRootCA').mockResolvedValue({ success: true });
+
+            await ssl.initialize();
+
+            expect(ssl.isAvailable()).toBe(true);
+            expect(trustSpy).not.toHaveBeenCalled();
+        });
+
+        it('isRootCATrusted() returns { trusted: false, exists: false } when CA file does not exist', async () => {
+            const result = await ssl.isRootCATrusted();
+            expect(result).toEqual({ trusted: false, exists: false });
+        });
+    });
 });

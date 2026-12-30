@@ -25,3 +25,6 @@ coverage/
 playwright-report/
 test-results/
 pw_result.txt
+
+# Downloaded at CI release build time
+vcredist/VC_redist.x64.exe

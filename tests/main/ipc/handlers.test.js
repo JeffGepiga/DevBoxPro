@@ -115,6 +115,7 @@ describe('IPC Handlers', () => {
                 deleteCertificate: vi.fn(async () => ({ success: true })),
                 trustCertificate: vi.fn(async () => ({ success: true })),
                 promptTrustRootCA: vi.fn(async () => ({ success: true })),
+                isRootCATrusted: vi.fn(async () => ({ trusted: false, exists: true })),
             },
             supervisor: {
                 getProcesses: vi.fn(async () => []),
@@ -251,7 +252,7 @@ describe('IPC Handlers', () => {
             const sslChannels = [
                 'ssl:getCertificates', 'ssl:createCertificate',
                 'ssl:deleteCertificate', 'ssl:trustCertificate',
-                'ssl:trustRootCA', 'ssl:getRootCAPath',
+                'ssl:trustRootCA', 'ssl:isRootCATrusted', 'ssl:getRootCAPath',
             ];
             for (const channel of sslChannels) {
                 expect(handlers[channel], `Missing handler: ${channel}`).toBeDefined();

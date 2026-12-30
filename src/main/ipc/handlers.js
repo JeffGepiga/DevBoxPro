@@ -513,6 +513,11 @@ function setupIpcHandlers(ipcMain, managers, mainWindow) {
     return ssl.promptTrustRootCA();
   });
 
+  // Check whether the Root CA certificate is already trusted in the OS store
+  ipcMain.handle('ssl:isRootCATrusted', async () => {
+    return ssl.isRootCATrusted();
+  });
+
   // Get Root CA path for manual trust instructions
   ipcMain.handle('ssl:getRootCAPath', async () => {
     return path.join(config.getSslPath(), 'ca', 'rootCA.pem');

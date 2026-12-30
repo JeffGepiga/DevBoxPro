@@ -10,14 +10,18 @@
 !define VCREDIST_MIN_RBLD 0
 
 !macro showVCRedistBanner
-  SetDetailsView show
-  DetailPrint "Installing Microsoft Visual C++ Redistributable. This may take a minute..."
-  Banner::show /NOUNLOAD "Installing Microsoft Visual C++ Redistributable" "DevBox Pro is installing a required Windows runtime. Please wait..."
-  BringToFront
+  ${IfNot} ${Silent}
+    SetDetailsView show
+    DetailPrint "Installing Microsoft Visual C++ Redistributable. This may take a minute..."
+    Banner::show /NOUNLOAD "Installing Microsoft Visual C++ Redistributable" "DevBox Pro is installing a required Windows runtime. Please wait..."
+    BringToFront
+  ${EndIf}
 !macroend
 
 !macro hideVCRedistBanner
-  Banner::destroy
+  ${IfNot} ${Silent}
+    Banner::destroy
+  ${EndIf}
 !macroend
 
 !macro customInit

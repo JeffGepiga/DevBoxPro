@@ -53,15 +53,6 @@ class SslManager {
     if (isNewCA) {
       try {
         await this.createRootCA();
-
-        // Fire-and-forget: trust the Root CA in the system store.
-        // Don't block initialization on this — the UAC prompt on Windows
-        // can take a long time or be ignored. Certificate creation only
-        // requires the CA key/cert to exist, not to be trusted.
-        this.promptTrustRootCA().catch((error) => {
-          this.managers.log?.systemWarn('Could not automatically trust Root CA', { error: error.message });
-        });
-
         await this.repairCertificates();
       } catch (error) {
         this.managers.log?.systemError('Failed to create Root CA certificate', { error: error.message });
@@ -83,33 +74,81 @@ class SslManager {
     this._resolveReady();
   }
 
-  // Prompt user to trust the Root CA certificate
-  async promptTrustRootCA() {
-    const caCertPath = path.join(this.caPath, 'rootCA.pem');
+  // Check whether the Root CA is already trusted in the OS certificate store (no elevation required)
+  async isRootCATrusted() {
+    const caCertPath = this.caPath ? path.join(this.caPath, 'rootCA.pem') : null;
+    if (!caCertPath || !(await fs.pathExists(caCertPath))) {
+      return { trusted: false, exists: false };
+    }
+
+    const { execFile } = require('child_process');
+    const runCheck = (cmd, args) => new Promise((resolve) => {
+      execFile(cmd, args, { timeout: 5000, windowsHide: true }, (error) => {
+        resolve(!error);
+      });
+    });
 
     try {
       if (process.platform === 'win32') {
-        // Windows: Use certutil with sudo-prompt for elevation
-        const sudo = require('sudo-prompt');
-        const options = {
-          name: 'DevBox Pro',
+        const inUserStore = await runCheck('certutil', ['-user', '-verifystore', 'Root', 'DevBox Pro Root CA']);
+        if (inUserStore) {
+          return { trusted: true, exists: true, store: 'user' };
+        }
+        const inMachineStore = await runCheck('certutil', ['-verifystore', 'Root', 'DevBox Pro Root CA']);
+        return { trusted: inMachineStore, exists: true, store: inMachineStore ? 'machine' : null };
+      }
+
+      if (process.platform === 'darwin') {
+        const trusted = await runCheck('security', ['find-certificate', '-c', 'DevBox Pro Root CA']);
+        return { trusted, exists: true };
+      }
+
+      const trusted = await fs.pathExists('/usr/local/share/ca-certificates/devbox-pro-ca.crt');
+      return { trusted, exists: true };
+    } catch {
+      return { trusted: false, exists: true };
+    }
+  }
+
+  // Prompt user to trust the Root CA certificate (explicit user action)
+  async promptTrustRootCA() {
+    const caCertPath = path.join(this.caPath, 'rootCA.pem');
+
+    if (!(await fs.pathExists(caCertPath))) {
+      try {
+        await this.createRootCA();
+      } catch (error) {
+        return {
+          success: false,
+          error: error.message || 'Root CA certificate not found',
+          manual: this.getTrustInstructions(),
         };
+      }
+    }
+
+    try {
+      if (process.platform === 'win32') {
+        // Windows: Add to Current User Trusted Root store (no UAC elevation required;
+        // Windows shows its native certificate confirmation dialog).
+        const { execFile } = require('child_process');
 
         return new Promise((resolve) => {
-          // Use certutil to add to local machine root store (requires admin)
-          const command = `certutil -f -addstore "Root" "${caCertPath}"`;
-
-          // Add a timeout so a slow/ignored UAC prompt doesn't block forever
-          const timeout = setTimeout(() => {
-            this.managers.log?.systemWarn('Root CA trust prompt timed out after 15s — user can trust manually from Settings');
-            resolve();
-          }, 15000);
-
-          sudo.exec(command, options, (error, stdout, stderr) => {
-            clearTimeout(timeout);
-            // Resolve regardless of error - don't fail initialization
-            resolve();
-          });
+          execFile(
+            'certutil',
+            ['-user', '-addstore', 'Root', caCertPath],
+            { timeout: 60000, windowsHide: true },
+            (error, stdout, stderr) => {
+              if (error) {
+                resolve({
+                  success: false,
+                  error: (stderr || stdout || error.message || 'Failed to trust Root CA certificate').trim(),
+                  manual: this.getTrustInstructions(),
+                });
+              } else {
+                resolve({ success: true, message: 'Root CA certificate trusted successfully' });
+              }
+            }
+          );
         });
       } else if (process.platform === 'darwin') {
         // macOS: Add to login keychain (requires user password)
@@ -123,12 +162,29 @@ class SslManager {
             caCertPath
           ]);
 
-          proc.on('close', (code) => {
-            resolve();
+          let stderr = '';
+          proc.stderr?.on('data', (chunk) => {
+            stderr += chunk.toString();
           });
 
-          proc.on('error', () => {
-            resolve();
+          proc.on('close', (code) => {
+            if (code === 0) {
+              resolve({ success: true, message: 'Root CA certificate trusted successfully' });
+            } else {
+              resolve({
+                success: false,
+                error: stderr.trim() || `security exited with code ${code}`,
+                manual: this.getTrustInstructions(),
+              });
+            }
+          });
+
+          proc.on('error', (error) => {
+            resolve({
+              success: false,
+              error: error.message,
+              manual: this.getTrustInstructions(),
+            });
           });
         });
       } else {
@@ -139,13 +195,25 @@ class SslManager {
         const command = `cp "${caCertPath}" "${certDest}" && update-ca-certificates`;
 
         return new Promise((resolve) => {
-          sudo.exec(command, options, () => {
-            resolve();
+          sudo.exec(command, options, (error) => {
+            if (error) {
+              resolve({
+                success: false,
+                error: error.message,
+                manual: this.getTrustInstructions(),
+              });
+            } else {
+              resolve({ success: true, message: 'Root CA certificate trusted successfully' });
+            }
           });
         });
       }
     } catch (error) {
-      // Could not automatically trust Root CA - user will need to do it manually
+      return {
+        success: false,
+        error: error.message,
+        manual: this.getTrustInstructions(),
+      };
     }
   }
 
@@ -490,23 +558,8 @@ class SslManager {
           });
         });
       } else if (process.platform === 'win32') {
-        // Windows: Add to certificate store with elevation
-        const sudo = require('sudo-prompt');
-
-        return new Promise((resolve) => {
-          const command = `certutil -addstore -f "Root" "${caCertPath}"`;
-          sudo.exec(command, { name: 'DevBox Pro' }, (error) => {
-            if (error) {
-              resolve({
-                success: false,
-                error: error.message,
-                manual: this.getTrustInstructions(),
-              });
-            } else {
-              resolve({ success: true, message: 'Certificate trusted successfully' });
-            }
-          });
-        });
+        // Windows: Trust Root CA in Current User store (no UAC elevation required)
+        return this.promptTrustRootCA();
       } else {
         // Linux: Copy to system trust store and update
         const sudo = require('sudo-prompt');
